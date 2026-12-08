@@ -25,4 +25,15 @@ public sealed class OrderStore
             return _orders.FirstOrDefault(o => o.Id == id);
         }
     }
+
+    public Order? SetStatus(int id, OrderStatus status)
+    {
+        lock (_lock)
+        {
+            Order? order = _orders.FirstOrDefault(o => o.Id == id);
+            if (order is null) return null;
+            order.Status = status;
+            return order;
+        }
+    }
 }

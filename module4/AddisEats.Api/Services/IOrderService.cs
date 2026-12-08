@@ -7,4 +7,5 @@ public interface IOrderService
 {
     Order Place(CreateOrderRequest request);
     Order? GetById(int id);
+    (StatusChangeOutcome Outcome, Order? Order) UpdateStatus(int id, OrderStatus status);
 }

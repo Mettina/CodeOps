@@ -76,3 +76,37 @@ AddisEats.Api/
 The `/api/v1/lab/*` endpoints are Day 54 experiments (lifetimes, payment providers, options, DI errors, middleware order). Notes are in `docs/`.
 
 `bin/` and `obj/` are excluded by `.gitignore`.
+
+
+## Route table (Day 56)
+
+Base path `/api/v1`. Every `id` segment carries `:int`, so `/restaurants/abc` does not match any route and returns **404** (not 400).
+Query binding failures (`?page=abc`) return an automatic **400** ProblemDetails body from `[ApiController]`.
+
+| Verb | Path | Constraints | Query parameters | Success | Other status codes |
+|---|---|---|---|---|---|
+| GET | `/restaurants` | none | `area`, `areas` (repeatable), `maxFeeEtb`, `page` (1), `limit` (20) | 200 | 400 |
+| GET | `/restaurants/{id}` | `id:int` | none | 200 | 404 |
+| GET | `/restaurants/{id}/menu` | `id:int` | `category` | 200 | 404 |
+| GET | `/orders/{id}` | `id:int` | none | 200 | 404 |
+| POST | `/orders` | none | none (JSON body: `restaurantId`, `area`, `qty`) | 201 + `Location` | 400 |
+| PATCH | `/orders/{id}/status` | `id:int` | none (JSON body: `status`) | 200 | 400, 404, 409 |
+| GET | `/menu` | none | `category`, `page` | 200 | 400 |
+| GET | `/menu/{id}` | `id:int` | none | 200 | 404 |
+| POST | `/menu` | none | none (JSON body) | 201 + `Location` | 400 |
+| GET | `/health` | none | none | 200 | none |
+
+`/lab/*` endpoints are experiments (Day 54 and the Day 56 ambiguity lab) and are left out of the table.
+
+### Conventions
+
+- Collections use one envelope: `{ "data": [...], "page": 1, "pageSize": 20, "total": 12 }` (`PagedResult<T>`).
+- `GET /restaurants/{id}/menu` and `GET /menu` still return a bare array; see "Open decisions" below.
+- JSON is camelCase, nulls are omitted, and enums are strings (`"status": "OutForDelivery"`).
+- `PATCH /orders/{id}/status` returns 409 when the order is already `Delivered` or `Cancelled`.
+- Route constraints answer "could this URL ever be valid?". Business rules (such as the 409 above) live in the service.
+
+### Open decisions
+
+- Menu endpoints return arrays, not the `PagedResult` envelope. Decide before Day 57 and update the frontend together.
+- Error bodies differ: the restaurant endpoints return `{ "error": "..." }`, the framework and the order endpoints return ProblemDetails.

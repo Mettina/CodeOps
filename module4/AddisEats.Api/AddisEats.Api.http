@@ -1,6 +1,111 @@
-@AddisEats.Api_HostAddress = http://localhost:5190
+@host = http://localhost:5190
+@api = {{host}}/api/v1
 
-GET {{AddisEats.Api_HostAddress}}/weatherforecast/
+### ---------- Restaurants ----------
+
+### List (defaults: page 1, limit 20)
+GET {{api}}/restaurants
 Accept: application/json
 
-###
+### Filter by one area
+GET {{api}}/restaurants?area=Bole
+
+### Multi-value filter: Bole AND Piassa (repeated keys become a list)
+GET {{api}}/restaurants?areas=Bole&areas=Piassa
+
+### Max delivery fee + paging
+GET {{api}}/restaurants?maxFeeEtb=60&page=1&limit=3
+
+### One restaurant (200)
+GET {{api}}/restaurants/3
+
+### Missing restaurant (404)
+GET {{api}}/restaurants/9999
+
+### FAILS THE ROUTE CONSTRAINT: "abc" is not an int, so no route matches (404)
+GET {{api}}/restaurants/abc
+
+### Binding failure: page=abc (400, ProblemDetails)
+GET {{api}}/restaurants?page=abc
+
+### Business-rule check: page below 1 (400)
+GET {{api}}/restaurants?page=0
+
+### Menu for a restaurant
+GET {{api}}/restaurants/2/menu?category=Main
+
+### Existing restaurant, no matching items (200 and [])
+GET {{api}}/restaurants/2/menu?category=Dessert
+
+### ---------- Orders ----------
+
+### Place an order (201 + Location header)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "qty": 2
+}
+
+### Read it back (first order of a fresh run is 91)
+GET {{api}}/orders/91
+
+### Missing order (404)
+GET {{api}}/orders/99999
+
+### FAILS THE ROUTE CONSTRAINT (404)
+GET {{api}}/orders/abc
+
+### Update status (200). Enums are strings.
+PATCH {{api}}/orders/91/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### Finish the order
+PATCH {{api}}/orders/91/status
+Content-Type: application/json
+
+{ "status": "Delivered" }
+
+### Change a delivered order (409 Conflict)
+PATCH {{api}}/orders/91/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### Missing status (400)
+PATCH {{api}}/orders/91/status
+Content-Type: application/json
+
+{ }
+
+### Unknown status name (400)
+PATCH {{api}}/orders/91/status
+Content-Type: application/json
+
+{ "status": "Teleported" }
+
+### Status on a missing order (404)
+PATCH {{api}}/orders/99999/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### ---------- Day 54 ----------
+
+### Health
+GET {{api}}/health
+
+### Menu list
+GET {{api}}/menu?page=1
+
+### ---------- Day 56 route lab ----------
+
+### Ambiguity lab: id (200)
+GET {{api}}/lab/ambiguous/5
+
+### Ambiguity lab: slug via distinct path (200)
+GET {{api}}/lab/ambiguous/by-slug/yod-abyssinia

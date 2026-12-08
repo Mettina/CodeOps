@@ -22,7 +22,7 @@ public class RestaurantsController : ControllerBase
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public IActionResult GetAll([FromQuery] RestaurantQuery q)
+    public ActionResult<PagedResult<RestaurantDto>> GetAll([FromQuery] RestaurantQuery q)
     {
         if (q.Page < 1 || q.Limit < 1)
         {
@@ -30,7 +30,7 @@ public class RestaurantsController : ControllerBase
         }
 
         var results = _restaurants.Search(q).Select(r => r.ToDto()).ToList();
-        return Ok(new { data = results, page = q.Page, pageSize = q.Limit, total = _restaurants.CountAll(q) });
+        return new PagedResult<RestaurantDto>(results, q.Page, q.Limit, _restaurants.CountAll(q));
     }
 
     // GET /api/v1/restaurants/3
@@ -60,6 +60,6 @@ public class RestaurantsController : ControllerBase
         }
 
         var items = _menu.ForRestaurant(id, category).Select(m => m.ToDto()).ToList();
-        return Ok(items);  
+        return Ok(items);
     }
 }

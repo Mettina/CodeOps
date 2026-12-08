@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
 
@@ -6,7 +6,7 @@ namespace AddisEats.Api.Controllers;
 [Route("api/v1/lab/ambiguous")]
 public class AmbiguityLabController : ControllerBase
 {
-    [HttpGet("{id}")]
+    [HttpGet("{id:int}")]
     public IActionResult GetOne(int id) => Ok(new { id });
 
     [HttpGet("by-slug/{slug}")]
