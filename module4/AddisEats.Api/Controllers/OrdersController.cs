@@ -1,3 +1,4 @@
+using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Services;
@@ -7,7 +8,7 @@ namespace AddisEats.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/orders")]
-public class OrdersController : ControllerBase
+public class OrdersController : ApiControllerBase
 {
     private readonly IOrderService _orders;
 
@@ -20,7 +21,12 @@ public class OrdersController : ControllerBase
     public ActionResult<OrderDto> GetOne(int id)
     {
         Order? order = _orders.GetById(id);
-        if (order is null) return NotFound();
+        if (order is null)
+        {
+            return Fail(StatusCodes.Status404NotFound, ErrorCodes.OrderNotFound,
+                "Order not found.", $"Order {id} does not exist.");
+        }
+
         return order.ToDto();
     }
 
@@ -42,22 +48,21 @@ public class OrdersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult<OrderDto> UpdateStatus(int id, [FromBody] UpdateOrderStatusRequest req)
     {
-        // Missing status, or a number that is not a real OrderStatus (e.g. 99).
         if (req.Status is null || !Enum.IsDefined(req.Status.Value))
         {
             ModelState.AddModelError("status", "A valid order status is required.");
-            return ValidationProblem(ModelState);
+            return FailValidation();
         }
 
         var (outcome, order) = _orders.UpdateStatus(id, req.Status.Value);
 
         return outcome switch
         {
-            StatusChangeOutcome.NotFound => NotFound(),
-            StatusChangeOutcome.Conflict => Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Order can no longer be changed.",
-                detail: $"Order {id} is already {order!.Status}."),
+            StatusChangeOutcome.NotFound => Fail(StatusCodes.Status404NotFound,
+                ErrorCodes.OrderNotFound, "Order not found.", $"Order {id} does not exist."),
+            StatusChangeOutcome.Conflict => Fail(StatusCodes.Status409Conflict,
+                ErrorCodes.OrderAlreadyFinalized, "Order can no longer be changed.",
+                $"Order {id} is already {order!.Status}."),
             _ => order!.ToDto()
         };
     }

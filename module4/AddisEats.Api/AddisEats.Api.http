@@ -109,3 +109,26 @@ GET {{api}}/lab/ambiguous/5
 
 ### Ambiguity lab: slug via distinct path (200)
 GET {{api}}/lab/ambiguous/by-slug/yod-abyssinia
+
+### ---------- Day 57 ----------
+
+### Limit over the cap (400, code VALIDATION_FAILED)
+GET {{api}}/restaurants?limit=100000
+
+### Unknown query parameter is ignored (200, all restaurants)
+GET {{api}}/restaurants?aera=Bole
+
+### Menu price of zero (422, code AMOUNT_INVALID)
+POST {{api}}/menu
+Content-Type: application/json
+
+{ "name": "Test", "category": "Main", "priceEtb": 0 }
+
+### Missing menu item (404, code MENU_ITEM_NOT_FOUND)
+GET {{api}}/menu/9999
+
+### Menu page below 1 (400, code VALIDATION_FAILED)
+GET {{api}}/menu?page=0
+
+### Empty collection is still 200
+GET {{api}}/restaurants/2/menu?category=Dessert

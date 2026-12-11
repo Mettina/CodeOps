@@ -14,19 +14,34 @@ dotnet run --launch-profile https
 Swagger UI: **https://localhost:7129/swagger**
 If the browser warns about the certificate, run `dotnet dev-certs https --trust` once.
 
-## Capstone endpoints (Day 55)
+## API design (Day 57)
 
-Base path `/api/v1`. All money is in ETB and stored as `decimal`.
+Every route, status code and error shape follows this design. Base path `/api/v1`. All money is in ETB and stored as `decimal`.
 
-| Method | Path | Query parameters | Success | Failure |
+### Route table
+
+| Method | Path | Purpose | Success | Failures |
 |---|---|---|---|---|
-| GET | `/restaurants` | `area` (optional, case-insensitive), `page` (default 1), `limit` (default 20) | 200 OK | 400 if `page` or `limit` is below 1 |
-| GET | `/restaurants/{id}` | none | 200 OK | 404 if the restaurant does not exist |
-| GET | `/restaurants/{id}/menu` | `category` (optional, case-insensitive) | 200 OK (an empty array if nothing matches) | 404 if the restaurant does not exist |
+| GET | `/restaurants` | List and filter restaurants | 200 (empty `data` if nothing matches) | 400 `VALIDATION_FAILED` (bad or out-of-range `page`/`limit`, unparseable `maxFeeEtb`) |
+| GET | `/restaurants/{id:int}` | Read one restaurant | 200 | 404 `RESTAURANT_NOT_FOUND` |
+| GET | `/restaurants/{id:int}/menu` | Menu of one restaurant | 200 (empty `data` if the category has no items) | 404 `RESTAURANT_NOT_FOUND` |
+| GET | `/menu` | List menu items | 200 | 400 `VALIDATION_FAILED` |
+| GET | `/menu/{id:int}` | Read one menu item | 200 | 404 `MENU_ITEM_NOT_FOUND` |
+| POST | `/menu` | Create a menu item | 201 + `Location` | 400 `VALIDATION_FAILED` (unreadable body), 422 `AMOUNT_INVALID` |
+| GET | `/orders/{id:int}` | Read one order | 200 | 404 `ORDER_NOT_FOUND` |
+| POST | `/orders` | Place an order | 201 + `Location` | 400 `VALIDATION_FAILED` (unreadable body) |
+| PATCH | `/orders/{id:int}/status` | Change an order's status | 200 | 400 `VALIDATION_FAILED`, 404 `ORDER_NOT_FOUND`, 409 `ORDER_ALREADY_FINALIZED` |
+| GET | `/health` | Liveness check | 200 | none |
+
+Query parameters: `/restaurants` takes `area`, `areas` (repeat the key), `maxFeeEtb`, `page` (default 1, max 10000) and `limit` (default 20, max 100). `/menu` takes `category` and `page`. `/restaurants/{id}/menu` takes `category`.
+
+Every endpoint can also return 500 for an unhandled exception. A global handler that hides the detail arrives on Day 58.
+`204 No Content` is reserved for DELETE. The API has no delete endpoint yet, so no route returns it today.
+`/lab/*` routes are experiments from Days 51 to 54 and are not part of the API design.
 
 ### Response shapes
 
-`GET /restaurants` returns an envelope:
+Every collection uses one envelope:
 
 ```json
 {
@@ -37,16 +52,90 @@ Base path `/api/v1`. All money is in ETB and stored as `decimal`.
 }
 ```
 
-`GET /restaurants/{id}` returns one restaurant with the same four fields.
-`GET /restaurants/{id}/menu` returns an array of `{ id, name, category, priceEtb }`.
-
-Results are ordered by name before paging, so page 2 never repeats a row from page 1.
+A single item is not wrapped. JSON is camelCase, nulls are omitted and enums are strings (`"status": "OutForDelivery"`). Restaurant results are ordered by name before paging, so page 2 never repeats a row from page 1.
 
 ### 404 versus an empty list
 
 A restaurant that does not exist returns **404**: the client asked about something that is not there.
-A restaurant that exists but has no items matching the filter returns **200 with `[]`**: the answer is truthful and nothing failed.
-Example: `GET /restaurants/2/menu?category=Dessert` returns `200` and `[]`; `GET /restaurants/9999/menu` returns `404`.
+A restaurant that exists but has no items matching the filter returns **200 with an empty `data` array**: the answer is truthful and nothing failed.
+Example: `GET /restaurants/2/menu?category=Dessert` returns `200` and `"data": []`; `GET /restaurants/9999/menu` returns `404`.
+
+### Identifier or filter
+
+| Segment | Kind | Where it lives |
+|---|---|---|
+| `/restaurants/{id}`, `/orders/{id}`, `/menu/{id}` | identifier (one specific thing) | path |
+| `/restaurants/{id}/menu` | nested collection owned by the restaurant | path |
+| `/orders/{id}/status` | sub-resource of the order | path |
+| `area`, `areas`, `maxFeeEtb`, `category` | filter (changes which subset returns) | query |
+| `page`, `limit` | paging (which slice returns) | query |
+
+Nothing needed to move: every identifier was already in the path and every filter in the query.
+
+### Verbs in paths
+
+No path in the API contains a verb. The closest cases:
+
+| Route | Problem | Rewrite 1 | Rewrite 2 | Rewrite 3 |
+|---|---|---|---|---|
+| `POST /lab/payment` (charges money) | the action hides behind a noun | `POST /payments` (the payment is a resource) | `POST /orders/{id}/payments` (nested under the order) | `POST /payments/charge` (named verb) |
+| `GET /lab/receipt?totalEtb=` | a document built from a loose number | `GET /orders/{id}/receipt` | `GET /receipts/{id}` | `GET /receipts?orderId=` |
+
+Chosen: `POST /payments` and `GET /orders/{id}/receipt`. A payment is a thing with an id, an amount and a result, so it is a resource. A receipt belongs to one order, so it is nested under it. Both stay under `/lab` until the capstone needs them.
+
+### Design choices
+
+- **Version:** in the path (`/api/v1`), for the whole API.
+- **Unknown query parameters are ignored.** `?aera=Bole` returns all restaurants. This is friendlier and needs no code. The cost is that a client typo fails silently.
+- **`limit` is capped at 100 and `page` at 10000.** A value above the cap returns 400, the same as `page=0`, rather than being clamped.
+- **400 versus 422:** 400 means the request could not be read or a value is out of range. 422 means it was read fine but breaks a business rule (a price of zero or less).
+- **Status updates use PATCH on `/orders/{id}/status`**, the preferred form for a state change, so no named-verb route exists.
+
+### Error shape
+
+Every error is ProblemDetails (RFC 7807) with an extra `code` for machines:
+
+```json
+{
+  "type": "https://addiseats.et/errors/restaurant-not-found",
+  "title": "Restaurant not found.",
+  "status": 404,
+  "detail": "Restaurant 9999 does not exist.",
+  "instance": "/api/v1/restaurants/9999",
+  "code": "RESTAURANT_NOT_FOUND"
+}
+```
+
+Validation errors also carry `errors`, a map from field name to messages.
+
+### Error catalogue
+
+| Code | Status | When | Message | State |
+|---|---|---|---|---|
+| `VALIDATION_FAILED` | 400 | A field is missing, unreadable or out of range | One or more validation errors occurred. | implemented |
+| `RESTAURANT_NOT_FOUND` | 404 | The restaurant id does not exist | Restaurant {id} does not exist. | implemented |
+| `ORDER_NOT_FOUND` | 404 | The order id does not exist | Order {id} does not exist. | implemented |
+| `MENU_ITEM_NOT_FOUND` | 404 | The menu item id does not exist | Menu item {id} does not exist. | implemented |
+| `ORDER_ALREADY_FINALIZED` | 409 | Changing an order that is Delivered or Cancelled | Order {id} is already {status}. | implemented |
+| `AMOUNT_INVALID` | 422 | A price or amount is zero or negative | PriceEtb must be greater than zero. | implemented |
+| `RESTAURANT_CLOSED` | 409 | Ordering outside opening hours | This restaurant is closed right now. | planned (Day 58) |
+| `PAYMENT_DECLINED` | 402 | The payment provider refused the charge | The payment was declined. | planned (Day 58) |
+| `INTERNAL_ERROR` | 500 | An unhandled exception | Something went wrong on our side. | planned (Day 58) |
+
+### Status code decisions
+
+| Scenario | Status | Why |
+|---|---|---|
+| A search that returns no rows | 200 | The request worked and found nothing. A 404 would claim the endpoint does not exist. |
+| Cancelling an order already delivered | 409 | The request is valid but clashes with the order's current state. |
+| A request with a negative ETB total | 422 | It parses cleanly but breaks a business rule. |
+| A valid token for a courier editing a menu | 403 | The caller is known and not permitted. |
+
+### REST, GraphQL or gRPC
+
+- **Public mobile API: REST.** It is cacheable, any client can call it, and the uniform interface needs no generated code. Field selection and paging keep mobile data use down.
+- **Internal service-to-service call: gRPC.** Both ends are ours, so a contract-first generated client and compact binary messages are worth it; a public client would have to adopt the tooling, which is why it suits internal calls and not a public API.
+- **Dashboard needing six resources on one screen: GraphQL.** One request returns exactly the fields the screen needs, instead of six round trips with fixed responses.
 
 ## Design
 
@@ -62,7 +151,7 @@ AddisEats.Api/
 - Controllers return DTOs, never entities. `OwnerPhone` and `CommissionRate` never leave the server.
 - Services are registered **scoped**. The data lives in `InMemoryDb`, a **singleton**, because a scoped service is rebuilt on every request.
 - CORS allows `http://localhost:3000` and `http://localhost:5173` (`app.UseCors` runs before `MapControllers`).
-- `AddisEats.Api.http` holds saved requests, including the 404 and empty-menu cases.
+- `AddisEats.Api.http` holds saved requests, including the 404, 422, constraint-failure and empty-menu cases.
 
 ## Earlier days (Day 54)
 
@@ -76,37 +165,3 @@ AddisEats.Api/
 The `/api/v1/lab/*` endpoints are Day 54 experiments (lifetimes, payment providers, options, DI errors, middleware order). Notes are in `docs/`.
 
 `bin/` and `obj/` are excluded by `.gitignore`.
-
-
-## Route table (Day 56)
-
-Base path `/api/v1`. Every `id` segment carries `:int`, so `/restaurants/abc` does not match any route and returns **404** (not 400).
-Query binding failures (`?page=abc`) return an automatic **400** ProblemDetails body from `[ApiController]`.
-
-| Verb | Path | Constraints | Query parameters | Success | Other status codes |
-|---|---|---|---|---|---|
-| GET | `/restaurants` | none | `area`, `areas` (repeatable), `maxFeeEtb`, `page` (1), `limit` (20) | 200 | 400 |
-| GET | `/restaurants/{id}` | `id:int` | none | 200 | 404 |
-| GET | `/restaurants/{id}/menu` | `id:int` | `category` | 200 | 404 |
-| GET | `/orders/{id}` | `id:int` | none | 200 | 404 |
-| POST | `/orders` | none | none (JSON body: `restaurantId`, `area`, `qty`) | 201 + `Location` | 400 |
-| PATCH | `/orders/{id}/status` | `id:int` | none (JSON body: `status`) | 200 | 400, 404, 409 |
-| GET | `/menu` | none | `category`, `page` | 200 | 400 |
-| GET | `/menu/{id}` | `id:int` | none | 200 | 404 |
-| POST | `/menu` | none | none (JSON body) | 201 + `Location` | 400 |
-| GET | `/health` | none | none | 200 | none |
-
-`/lab/*` endpoints are experiments (Day 54 and the Day 56 ambiguity lab) and are left out of the table.
-
-### Conventions
-
-- Collections use one envelope: `{ "data": [...], "page": 1, "pageSize": 20, "total": 12 }` (`PagedResult<T>`).
-- `GET /restaurants/{id}/menu` and `GET /menu` still return a bare array; see "Open decisions" below.
-- JSON is camelCase, nulls are omitted, and enums are strings (`"status": "OutForDelivery"`).
-- `PATCH /orders/{id}/status` returns 409 when the order is already `Delivered` or `Cancelled`.
-- Route constraints answer "could this URL ever be valid?". Business rules (such as the 409 above) live in the service.
-
-### Open decisions
-
-- Menu endpoints return arrays, not the `PagedResult` envelope. Decide before Day 57 and update the frontend together.
-- Error bodies differ: the restaurant endpoints return `{ "error": "..." }`, the framework and the order endpoints return ProblemDetails.

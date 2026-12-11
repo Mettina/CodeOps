@@ -1,3 +1,4 @@
+using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Services;
@@ -7,7 +8,7 @@ namespace AddisEats.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/restaurants")]
-public class RestaurantsController : ControllerBase
+public class RestaurantsController : ApiControllerBase
 {
     private readonly IRestaurantService _restaurants;
     private readonly IRestaurantMenuService _menu;
@@ -24,11 +25,6 @@ public class RestaurantsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult<PagedResult<RestaurantDto>> GetAll([FromQuery] RestaurantQuery q)
     {
-        if (q.Page < 1 || q.Limit < 1)
-        {
-            return BadRequest(new { error = "page and limit must be at least 1." });
-        }
-
         var results = _restaurants.Search(q).Select(r => r.ToDto()).ToList();
         return new PagedResult<RestaurantDto>(results, q.Page, q.Limit, _restaurants.CountAll(q));
     }
@@ -42,24 +38,26 @@ public class RestaurantsController : ControllerBase
         var found = _restaurants.GetById(id);
         if (found is null)
         {
-            return NotFound(new { error = $"Restaurant {id} was not found." });
+            return Fail(StatusCodes.Status404NotFound, ErrorCodes.RestaurantNotFound,
+                "Restaurant not found.", $"Restaurant {id} does not exist.");
         }
 
-        return found.ToDto();   // implicit 200
+        return found.ToDto();
     }
 
     // GET /api/v1/restaurants/3/menu?category=Main
     [HttpGet("{id:int}/menu")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult GetMenu(int id, [FromQuery] string? category)
+    public ActionResult<PagedResult<MenuItemDto>> GetMenu(int id, [FromQuery] string? category)
     {
         if (_restaurants.GetById(id) is null)
         {
-            return NotFound(new { error = $"Restaurant {id} was not found." });
+            return Fail(StatusCodes.Status404NotFound, ErrorCodes.RestaurantNotFound,
+                "Restaurant not found.", $"Restaurant {id} does not exist.");
         }
 
         var items = _menu.ForRestaurant(id, category).Select(m => m.ToDto()).ToList();
-        return Ok(items);
+        return new PagedResult<MenuItemDto>(items, 1, items.Count, items.Count);
     }
 }

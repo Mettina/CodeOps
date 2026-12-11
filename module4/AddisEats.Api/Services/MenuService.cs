@@ -16,6 +16,10 @@ public sealed class MenuService : IMenuService
                  .Skip((page - 1) * pageSize)
                  .Take(pageSize)
                  .ToList();
+    public int Count(string? category)
+    => _store.Snapshot()
+             .Count(i => string.IsNullOrWhiteSpace(category)
+                         || i.Category.Equals(category, StringComparison.OrdinalIgnoreCase));
 
     public MenuItem? GetById(int id)
         => _store.Snapshot().FirstOrDefault(i => i.Id == id);

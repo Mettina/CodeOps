@@ -2,6 +2,8 @@ using AddisEats.Api.Auth;
 using AddisEats.Api.Options;
 using AddisEats.Api.Services;
 using AddisEats.Api.Data;
+using AddisEats.Api.Errors;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -20,6 +22,11 @@ builder.Services.AddControllers().AddJsonOptions(o =>
     o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
     o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
+
+// DAY 57: framework 400s use the same ProblemDetails shape (plus a "code") as our own errors
+builder.Services.Configure<ApiBehaviorOptions>(o =>
+    o.InvalidModelStateResponseFactory = ctx =>
+        ApiProblems.Validation(ctx.ModelState, ctx.HttpContext.Request.Path.ToString()));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
