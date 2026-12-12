@@ -1,4 +1,3 @@
-using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Services;
@@ -20,23 +19,32 @@ public class OrdersController : ApiControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<OrderDto> GetOne(int id)
     {
-        Order? order = _orders.GetById(id);
-        if (order is null)
+        var result = _orders.GetById(id);
+        if (!result.IsSuccess)
         {
-            return Fail(StatusCodes.Status404NotFound, ErrorCodes.OrderNotFound,
-                "Order not found.", $"Order {id} does not exist.");
+            return Fail(result.Error!);
         }
 
-        return order.ToDto();
+        return result.Value!.ToDto();
     }
 
     // POST /api/v1/orders
+    // The request carries no prices or totals: they are computed on the server from the menu.
     [HttpPost]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public ActionResult<OrderDto> Create([FromBody] CreateOrderRequest req)
     {
-        Order order = _orders.Place(req);
+        var result = _orders.Place(req);
+        if (!result.IsSuccess)
+        {
+            return Fail(result.Error!);
+        }
+
+        Order order = result.Value!;
         return CreatedAtAction(nameof(GetOne), new { id = order.Id }, order.ToDto());
     }
 
@@ -48,22 +56,20 @@ public class OrdersController : ApiControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public ActionResult<OrderDto> UpdateStatus(int id, [FromBody] UpdateOrderStatusRequest req)
     {
-        if (req.Status is null || !Enum.IsDefined(req.Status.Value))
+        // [Required] already guaranteed a value; a number outside the enum (e.g. 99) still gets through binding.
+        OrderStatus status = req.Status!.Value;
+        if (!Enum.IsDefined(status))
         {
-            ModelState.AddModelError("status", "A valid order status is required.");
+            ModelState.AddModelError(nameof(req.Status), "Unknown order status.");
             return FailValidation();
         }
 
-        var (outcome, order) = _orders.UpdateStatus(id, req.Status.Value);
-
-        return outcome switch
+        var result = _orders.UpdateStatus(id, status);
+        if (!result.IsSuccess)
         {
-            StatusChangeOutcome.NotFound => Fail(StatusCodes.Status404NotFound,
-                ErrorCodes.OrderNotFound, "Order not found.", $"Order {id} does not exist."),
-            StatusChangeOutcome.Conflict => Fail(StatusCodes.Status409Conflict,
-                ErrorCodes.OrderAlreadyFinalized, "Order can no longer be changed.",
-                $"Order {id} is already {order!.Status}."),
-            _ => order!.ToDto()
-        };
+            return Fail(result.Error!);
+        }
+
+        return result.Value!.ToDto();
     }
 }

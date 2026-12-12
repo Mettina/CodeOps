@@ -1,4 +1,3 @@
-using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Services;
@@ -35,14 +34,13 @@ public class RestaurantsController : ApiControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<RestaurantDto> GetOne(int id)
     {
-        var found = _restaurants.GetById(id);
-        if (found is null)
+        var result = _restaurants.GetById(id);
+        if (!result.IsSuccess)
         {
-            return Fail(StatusCodes.Status404NotFound, ErrorCodes.RestaurantNotFound,
-                "Restaurant not found.", $"Restaurant {id} does not exist.");
+            return Fail(result.Error!);
         }
 
-        return found.ToDto();
+        return result.Value!.ToDto();
     }
 
     // GET /api/v1/restaurants/3/menu?category=Main
@@ -51,10 +49,10 @@ public class RestaurantsController : ApiControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult<PagedResult<MenuItemDto>> GetMenu(int id, [FromQuery] string? category)
     {
-        if (_restaurants.GetById(id) is null)
+        var restaurant = _restaurants.GetById(id);
+        if (!restaurant.IsSuccess)
         {
-            return Fail(StatusCodes.Status404NotFound, ErrorCodes.RestaurantNotFound,
-                "Restaurant not found.", $"Restaurant {id} does not exist.");
+            return Fail(restaurant.Error!);
         }
 
         var items = _menu.ForRestaurant(id, category).Select(m => m.ToDto()).ToList();

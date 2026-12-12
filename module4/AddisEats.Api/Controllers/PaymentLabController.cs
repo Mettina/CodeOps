@@ -1,5 +1,6 @@
 using AddisEats.Api.Errors;
 using AddisEats.Api.Services;
+using AddisEats.Api.Validation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
@@ -12,17 +13,23 @@ public class PaymentLabController : ApiControllerBase
 
     public PaymentLabController(IPaymentProvider provider) => _provider = provider;
 
-    public record ChargeRequest(decimal AmountEtb);
+    public class ChargeRequest
+    {
+        [EtbAmount]
+        public decimal AmountEtb { get; set; }
+    }
 
     [HttpPost]
     public IActionResult Charge(ChargeRequest request)
     {
-        if (request.AmountEtb <= 0m)
+        PaymentResult result = _provider.Charge(request.AmountEtb);
+
+        // A refused charge is an exception: the exception middleware maps it to 402.
+        if (!result.Success)
         {
-            return Fail(StatusCodes.Status422UnprocessableEntity, ErrorCodes.AmountInvalid,
-                "Amount is not valid.", "AmountEtb must be greater than zero.");
+            throw new PaymentDeclinedException(result.Provider);
         }
 
-        return Ok(_provider.Charge(request.AmountEtb));
+        return Ok(result);
     }
 }

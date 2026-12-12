@@ -7,7 +7,8 @@ public static class ApiProblems
 {
     private const string ProblemJson = "application/problem+json";
 
-    public static ObjectResult Create(int status, string code, string title, string detail, string path)
+    // The one error shape: ProblemDetails + "code" (for machines) + "traceId" (for support).
+    public static ProblemDetails Build(int status, string code, string title, string detail, HttpContext http)
     {
         var problem = new ProblemDetails
         {
@@ -15,22 +16,31 @@ public static class ApiProblems
             Title = title,
             Status = status,
             Detail = detail,
-            Instance = path
+            Instance = http.Request.Path.ToString()
         };
         problem.Extensions["code"] = code;
-        return new ObjectResult(problem) { StatusCode = status, ContentTypes = { ProblemJson } };
+        problem.Extensions["traceId"] = http.TraceIdentifier;
+        return problem;
     }
 
-    public static ObjectResult Validation(ModelStateDictionary modelState, string path)
+    public static ObjectResult Create(int status, string code, string title, string detail, HttpContext http)
+        => new ObjectResult(Build(status, code, title, detail, http))
+        {
+            StatusCode = status,
+            ContentTypes = { ProblemJson }
+        };
+
+    public static ObjectResult Validation(ModelStateDictionary modelState, HttpContext http)
     {
         var problem = new ValidationProblemDetails(modelState)
         {
             Type = TypeFor(ErrorCodes.ValidationFailed),
             Title = "One or more validation errors occurred.",
             Status = StatusCodes.Status400BadRequest,
-            Instance = path
+            Instance = http.Request.Path.ToString()
         };
         problem.Extensions["code"] = ErrorCodes.ValidationFailed;
+        problem.Extensions["traceId"] = http.TraceIdentifier;
         return new ObjectResult(problem)
         {
             StatusCode = StatusCodes.Status400BadRequest,

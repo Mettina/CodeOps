@@ -27,16 +27,17 @@ Every route, status code and error shape follows this design. Base path `/api/v1
 | GET | `/restaurants/{id:int}/menu` | Menu of one restaurant | 200 (empty `data` if the category has no items) | 404 `RESTAURANT_NOT_FOUND` |
 | GET | `/menu` | List menu items | 200 | 400 `VALIDATION_FAILED` |
 | GET | `/menu/{id:int}` | Read one menu item | 200 | 404 `MENU_ITEM_NOT_FOUND` |
-| POST | `/menu` | Create a menu item | 201 + `Location` | 400 `VALIDATION_FAILED` (unreadable body), 422 `AMOUNT_INVALID` |
+| DELETE | `/menu/{id:int}` | Remove a menu item (deleting twice is not an error) | 204, no body | none (a failed `:int` constraint is 404 `ROUTE_NOT_FOUND`) |
+| POST | `/menu` | Create a menu item | 201 + `Location` | 400 `VALIDATION_FAILED` (a missing field, or a price that is not above zero or has more than two decimals) |
 | GET | `/orders/{id:int}` | Read one order | 200 | 404 `ORDER_NOT_FOUND` |
-| POST | `/orders` | Place an order | 201 + `Location` | 400 `VALIDATION_FAILED` (unreadable body) |
+| POST | `/orders` | Place an order (prices and totals are computed on the server) | 201 + `Location` | 400 `VALIDATION_FAILED`, 404 `RESTAURANT_NOT_FOUND`, 409 `RESTAURANT_CLOSED`, 422 `MENU_ITEM_NOT_IN_RESTAURANT` or `AMOUNT_INVALID` |
 | PATCH | `/orders/{id:int}/status` | Change an order's status | 200 | 400 `VALIDATION_FAILED`, 404 `ORDER_NOT_FOUND`, 409 `ORDER_ALREADY_FINALIZED` |
 | GET | `/health` | Liveness check | 200 | none |
 
 Query parameters: `/restaurants` takes `area`, `areas` (repeat the key), `maxFeeEtb`, `page` (default 1, max 10000) and `limit` (default 20, max 100). `/menu` takes `category` and `page`. `/restaurants/{id}/menu` takes `category`.
 
-Every endpoint can also return 500 for an unhandled exception. A global handler that hides the detail arrives on Day 58.
-`204 No Content` is reserved for DELETE. The API has no delete endpoint yet, so no route returns it today.
+Every endpoint can also return 500 `INTERNAL_ERROR` from the global exception middleware (Day 58), with a trace id and no exception detail.
+`200`, `201` and `204` are used distinctly: 200 returns data, 201 creates (with `Location`), and 204 (only `DELETE /menu/{id}`) succeeds with no body at all.
 `/lab/*` routes are experiments from Days 51 to 54 and are not part of the API design.
 
 ### Response shapes
@@ -88,12 +89,13 @@ Chosen: `POST /payments` and `GET /orders/{id}/receipt`. A payment is a thing wi
 - **Version:** in the path (`/api/v1`), for the whole API.
 - **Unknown query parameters are ignored.** `?aera=Bole` returns all restaurants. This is friendlier and needs no code. The cost is that a client typo fails silently.
 - **`limit` is capped at 100 and `page` at 10000.** A value above the cap returns 400, the same as `page=0`, rather than being clamped.
-- **400 versus 422:** 400 means the request could not be read or a value is out of range. 422 means it was read fine but breaks a business rule (a price of zero or less).
+- **400 versus 422:** 400 means the request could not be read or a value is out of range. 422 means it was read fine but breaks a business rule (an item that is not on that restaurant's menu, or an order below the minimum).
+- **DELETE is idempotent.** `DELETE /menu/{id}` returns 204 whether or not the item still exists: the state afterwards is the same, and a client that never saw the first response can safely retry.
 - **Status updates use PATCH on `/orders/{id}/status`**, the preferred form for a state change, so no named-verb route exists.
 
 ### Error shape
 
-Every error is ProblemDetails (RFC 7807) with an extra `code` for machines:
+Every error is ProblemDetails (RFC 7807) with an extra `code` for machines and a `traceId` that support can find in the log:
 
 ```json
 {
@@ -102,7 +104,8 @@ Every error is ProblemDetails (RFC 7807) with an extra `code` for machines:
   "status": 404,
   "detail": "Restaurant 9999 does not exist.",
   "instance": "/api/v1/restaurants/9999",
-  "code": "RESTAURANT_NOT_FOUND"
+  "code": "RESTAURANT_NOT_FOUND",
+  "traceId": "0HN7E2K4P1V3Q:00000001"
 }
 ```
 
@@ -110,17 +113,20 @@ Validation errors also carry `errors`, a map from field name to messages.
 
 ### Error catalogue
 
-| Code | Status | When | Message | State |
+| Code | Status | When | Message | How to produce it |
 |---|---|---|---|---|
-| `VALIDATION_FAILED` | 400 | A field is missing, unreadable or out of range | One or more validation errors occurred. | implemented |
-| `RESTAURANT_NOT_FOUND` | 404 | The restaurant id does not exist | Restaurant {id} does not exist. | implemented |
-| `ORDER_NOT_FOUND` | 404 | The order id does not exist | Order {id} does not exist. | implemented |
-| `MENU_ITEM_NOT_FOUND` | 404 | The menu item id does not exist | Menu item {id} does not exist. | implemented |
-| `ORDER_ALREADY_FINALIZED` | 409 | Changing an order that is Delivered or Cancelled | Order {id} is already {status}. | implemented |
-| `AMOUNT_INVALID` | 422 | A price or amount is zero or negative | PriceEtb must be greater than zero. | implemented |
-| `RESTAURANT_CLOSED` | 409 | Ordering outside opening hours | This restaurant is closed right now. | planned (Day 58) |
-| `PAYMENT_DECLINED` | 402 | The payment provider refused the charge | The payment was declined. | planned (Day 58) |
-| `INTERNAL_ERROR` | 500 | An unhandled exception | Something went wrong on our side. | planned (Day 58) |
+| `VALIDATION_FAILED` | 400 | A field is missing, unreadable or out of range (every failing field is reported at once) | One or more validation errors occurred. | `POST /orders` with `{}` |
+| `RESTAURANT_NOT_FOUND` | 404 | The restaurant id does not exist | Restaurant {id} does not exist. | `GET /restaurants/9999` |
+| `ORDER_NOT_FOUND` | 404 | The order id does not exist | Order {id} does not exist. | `GET /orders/99999` |
+| `MENU_ITEM_NOT_FOUND` | 404 | The menu item id does not exist | Menu item {id} does not exist. | `GET /menu/9999` |
+| `ROUTE_NOT_FOUND` | 404 | No route matches, for example a failed `:int` constraint | Not Found | `GET /restaurants/abc` |
+| `ORDER_ALREADY_FINALIZED` | 409 | Changing an order that is Delivered or Cancelled | Order {id} is already {status}. | `PATCH /orders/{id}/status` twice |
+| `RESTAURANT_CLOSED` | 409 | Ordering outside opening hours | {name} is closed right now. It opens at {time}. | `POST /orders` for restaurant 12 |
+| `MENU_ITEM_NOT_IN_RESTAURANT` | 422 | An order line names an item that is not on that restaurant's menu | Menu item {id} is not on the menu of {name}. | `POST /orders` with item 7 for restaurant 1 |
+| `AMOUNT_INVALID` | 422 | The food total is below the 100 ETB minimum | The minimum order is 100.00 ETB; this order is {x} ETB. | `POST /orders` with one Buna (40 ETB) |
+| `PAYMENT_DECLINED` | 402 | The payment provider refused the charge (an exception, mapped by the middleware) | The payment was declined. | `POST /lab/payment` with 999999 |
+| `INTERNAL_ERROR` | 500 | An unhandled exception; the message is generic and the detail is only in the log | An unexpected error occurred. | `GET /lab/errors/boom` |
+| `FORBIDDEN` | 403 | A caller is known and not permitted | You are not permitted to do this. | not producible yet (needs authentication, Day 61) |
 
 ### Status code decisions
 
@@ -136,6 +142,72 @@ Validation errors also carry `errors`, a map from field name to messages.
 - **Public mobile API: REST.** It is cacheable, any client can call it, and the uniform interface needs no generated code. Field selection and paging keep mobile data use down.
 - **Internal service-to-service call: gRPC.** Both ends are ours, so a contract-first generated client and compact binary messages are worth it; a public client would have to adopt the tooling, which is why it suits internal calls and not a public API.
 - **Dashboard needing six resources on one screen: GraphQL.** One request returns exactly the fields the screen needs, instead of six round trips with fixed responses.
+
+## Validation and error handling (Day 58)
+
+### The five layers
+
+| Layer | Question | Where it lives here | Status |
+|---|---|---|---|
+| 1. Route constraint | Could this URL ever be valid? | `{id:int}` on every id segment | 404 `ROUTE_NOT_FOUND` |
+| 2. Model binding | Can the text become the declared types? | JSON body and query string binding | 400 `VALIDATION_FAILED` |
+| 3. Data annotations | Is each field within its rules? | `Required`, `Range`, `StringLength`, `MinLength`, `MaxLength`, `EthiopianMobile`, `EtbAmount`, `IValidatableObject` on every request type | 400 `VALIDATION_FAILED` (all failures together) |
+| 4. Business rules | Is this acceptable right now? | `OrderService.Place` and `UpdateStatus`, returned as `Result<Order>` (first failure only) | 404, 409, 422 |
+| 5. Database constraints | Is the data still consistent? | none yet: storage is in memory | 500 if reached |
+
+### POST /orders: every rejection point
+
+```json
+{
+  "restaurantId": 1,          // 3. Range(1..)          4. must exist -> 404, must be open -> 409
+  "area": "Bole",             // 3. Required, 2 to 60 characters
+  "phone": "0911234567",      // 3. EthiopianMobile
+  "isScheduled": false,       // 3. IValidatableObject: a time is required when true
+  "scheduledFor": null,
+  "items": [                  // 3. Required, 1 to 20 lines
+    { "menuItemId": 1,        // 3. Range(1..)          4. must be on restaurant 1's menu -> 422
+      "qty": 2 }              // 2. integer             3. 1 to 50
+  ]
+}
+```
+
+Computed on the server and never accepted from the client: each line's unit price, `subtotalEtb`, `deliveryFeeEtb` and `totalEtb`. A client that sends `"totalEtb": 1` has the field ignored, and the order is priced from the menu (restaurant 1: 2 x Doro Wat 450 + 1 Buna 40 + 60 delivery = 1000 ETB). The order stores each item's name and price at the moment of ordering.
+
+### Results and exceptions
+
+- **Expected failures are returned.** `IOrderService.Place` and `UpdateStatus` return `Result<Order>`. The service decides the status (a closed restaurant is a 409), and the controller only translates the error into ProblemDetails with `Fail(result.Error)`.
+- **Unexpected failures are thrown.** `ExceptionHandlingMiddleware` is registered first in `Program.cs`. It logs the exception once with the trace id, then answers with ProblemDetails: `PaymentDeclinedException` becomes 402, anything unlisted becomes a generic 500. No exception message and no stack trace ever reaches the client, in any environment.
+- **Lookups return `Result` too.** `GetById` on the restaurant, order and menu services returns `Result<T>` with a 404 error, so a missing resource and a broken rule are handled the same way. `MenuService.Create` still throws `ArgumentException` for a price at or below zero, as a last line of defence (layer 5): the `EtbAmount` attribute rejects it first, so a caller never reaches it.
+- **Responses with no body** (a failed route constraint, a wrong verb) also get ProblemDetails with `code` and `traceId`, through `AddProblemDetails` and `UseStatusCodePages`.
+
+### Phone numbers (EthiopianMobileAttribute)
+
+Pattern `^(?:\+251|0)[79][0-9]{8}\z`. It uses `[0-9]` because `\d` also matches other scripts' digits, and `\z` because `$` allows a trailing newline.
+
+| Number | Expected | Why |
+|---|---|---|
+| `0911234567` | accepted | Ethio Telecom, local form |
+| `0711234567` | accepted | Safaricom Ethiopia, local form |
+| `+251911234567` | accepted | Ethio Telecom, international form |
+| `+251711234567` | accepted | Safaricom Ethiopia, international form |
+| `0811234567` | rejected | 08 is not a mobile prefix |
+| `091123456` | rejected | one digit short |
+| `0911234abc` | rejected | letters |
+| `+251811234567` | rejected | 8 is not a mobile prefix |
+
+`Test-Api.ps1` posts each of these and checks the result.
+
+### Amounts (EtbAmountAttribute)
+
+A decimal, above zero, with at most two decimal places. `480.505` is rejected with "Use at most two decimal places"; `480.50` is accepted; `0` and `-5` are rejected with "The amount must be above zero". Applied to `CreateMenuItemRequest.PriceEtb` and to the lab payment amount.
+
+### Why a cross-field rule cannot be a property attribute
+
+An attribute sees only the one value it is placed on, so it cannot read a sibling property; `IValidatableObject` receives the whole model, which is what "a scheduled order needs a time" requires. It also runs only after every attribute has passed.
+
+### Recorded responses
+
+`Record-Errors.ps1` produces every catalogue code from a real request and writes the full response bodies to `docs/error-responses.md`.
 
 ## Design
 

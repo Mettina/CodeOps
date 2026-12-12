@@ -1,3 +1,14 @@
 namespace AddisEats.Api.Models.Dtos;
 
-public record OrderDto(int Id, int RestaurantId, string Area, int Qty, OrderStatus Status);
+public record OrderLineDto(int MenuItemId, string Name, int Qty, decimal UnitPriceEtb, decimal LineTotalEtb);
+
+public record OrderDto(
+    int Id,
+    int RestaurantId,
+    string Area,
+    IReadOnlyList<OrderLineDto> Items,
+    decimal SubtotalEtb,
+    decimal DeliveryFeeEtb,
+    decimal TotalEtb,
+    OrderStatus Status,
+    DateTime? ScheduledFor);

@@ -3,6 +3,7 @@ using AddisEats.Api.Options;
 using AddisEats.Api.Services;
 using AddisEats.Api.Data;
 using AddisEats.Api.Errors;
+using AddisEats.Api.Middleware;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication;
 using System.Text.Json;
@@ -26,7 +27,22 @@ builder.Services.AddControllers().AddJsonOptions(o =>
 // DAY 57: framework 400s use the same ProblemDetails shape (plus a "code") as our own errors
 builder.Services.Configure<ApiBehaviorOptions>(o =>
     o.InvalidModelStateResponseFactory = ctx =>
-        ApiProblems.Validation(ctx.ModelState, ctx.HttpContext.Request.Path.ToString()));
+        ApiProblems.Validation(ctx.ModelState, ctx.HttpContext));
+
+// DAY 58: responses with no body (a failed route constraint, a wrong verb) also get ProblemDetails,
+// carrying the same "code" and "traceId" as every other error.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+{
+    var pd = ctx.ProblemDetails;
+    pd.Extensions.TryAdd("traceId", ctx.HttpContext.TraceIdentifier);
+    pd.Extensions.TryAdd("code", pd.Status switch
+    {
+        404 => ErrorCodes.RouteNotFound,
+        405 => "METHOD_NOT_ALLOWED",
+        415 => "UNSUPPORTED_MEDIA_TYPE",
+        _ => "HTTP_ERROR"
+    });
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -66,6 +82,10 @@ builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
 builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 var app = builder.Build();
+
+// DAY 58: FIRST, so it wraps everything registered after it.
+app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseStatusCodePages();
 
 
 if (app.Environment.IsDevelopment())

@@ -19,9 +19,10 @@ public static class SeedData
         // Piassa (2)
         new Restaurant { Id = 9,  Name = "Lalibela Doro Wat House", Area = "Piassa",    DeliveryFeeEtb = 100m, OwnerPhone = "+251900000009", CommissionRate = 0.12m },
         new Restaurant { Id = 10, Name = "Tsion Fasting Kitchen",   Area = "Piassa",    DeliveryFeeEtb = 65m,  OwnerPhone = "+251900000010", CommissionRate = 0.10m },
-        // Megenagna (2)
+        // Megenagna (2). Habesha Bet is a late-night kitchen (03:00 to 04:00), so it is closed
+        // almost all day: that is what makes RESTAURANT_CLOSED testable.
         new Restaurant { Id = 11, Name = "Mesob Kitchen",           Area = "Megenagna", DeliveryFeeEtb = 75m,  OwnerPhone = "+251900000011", CommissionRate = 0.13m },
-        new Restaurant { Id = 12, Name = "Habesha Bet",             Area = "Megenagna", DeliveryFeeEtb = 85m,  OwnerPhone = "+251900000012", CommissionRate = 0.15m }
+        new Restaurant { Id = 12, Name = "Habesha Bet",             Area = "Megenagna", DeliveryFeeEtb = 85m,  OwnerPhone = "+251900000012", CommissionRate = 0.15m, OpensAt = new TimeOnly(3, 0), ClosesAt = new TimeOnly(4, 0) }
     };
 
     private static readonly (string Name, decimal Price)[] Mains =

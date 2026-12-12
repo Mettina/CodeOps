@@ -1,4 +1,6 @@
+using AddisEats.Api.Common;
 using AddisEats.Api.Data;
+using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 
 namespace AddisEats.Api.Services;
@@ -16,8 +18,14 @@ public sealed class RestaurantService : IRestaurantService
             .Take(q.Limit)
             .ToList();
 
-    public Restaurant? GetById(int id)
-        => _db.Restaurants.FirstOrDefault(r => r.Id == id && r.IsActive);
+    public Result<Restaurant> GetById(int id)
+    {
+        Restaurant? found = _db.Restaurants.FirstOrDefault(r => r.Id == id && r.IsActive);
+        return found is null
+            ? Result<Restaurant>.Fail(ErrorCodes.RestaurantNotFound,
+                $"Restaurant {id} does not exist.", StatusCodes.Status404NotFound)
+            : Result<Restaurant>.Ok(found);
+    }
 
     public int CountAll(RestaurantQuery q) => Filter(q).Count();
 

@@ -1,5 +1,3 @@
-
-using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Options;
@@ -40,26 +38,29 @@ public class MenuController : ApiControllerBase
     [HttpGet("{id:int}")]
     public ActionResult<MenuItem> GetById(int id)
     {
-        MenuItem? item = _menuService.GetById(id);
-        if (item is null)
+        var result = _menuService.GetById(id);
+        if (!result.IsSuccess)
         {
-            return Fail(StatusCodes.Status404NotFound, ErrorCodes.MenuItemNotFound,
-                "Menu item not found.", $"Menu item {id} does not exist.");
+            return Fail(result.Error!);
         }
 
-        return item;
+        return result.Value!;
     }
 
     [HttpPost]
     public ActionResult<MenuItem> Create(CreateMenuItemRequest request)
     {
-        if (request.PriceEtb <= 0m)
-        {
-            return Fail(StatusCodes.Status422UnprocessableEntity, ErrorCodes.AmountInvalid,
-                "Price is not valid.", "PriceEtb must be greater than zero.");
-        }
-
+        // Name, category and price are checked by the attributes on CreateMenuItemRequest.
         MenuItem item = _menuService.Create(request.Name, request.Category, request.PriceEtb);
         return CreatedAtAction(nameof(GetById), new { id = item.Id }, item);
+    }
+
+    // DELETE /api/v1/menu/9  ->  204 with no body. Deleting twice is not an error.
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public IActionResult Delete(int id)
+    {
+        _menuService.Delete(id);
+        return NoContent();
     }
 }

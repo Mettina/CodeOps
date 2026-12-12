@@ -8,11 +8,22 @@ public sealed class OrderStore
     private readonly List<Order> _orders = new();
     private int _nextId = 91;
 
-    public Order Add(int restaurantId, string area, int qty)
+    public Order Add(int restaurantId, string area, string phone, IReadOnlyList<OrderLine> items,
+                     decimal subtotalEtb, decimal deliveryFeeEtb, DateTime? scheduledFor)
     {
         lock (_lock)
         {
-            var order = new Order { Id = _nextId++, RestaurantId = restaurantId, Area = area, Qty = qty };
+            var order = new Order
+            {
+                Id = _nextId++,
+                RestaurantId = restaurantId,
+                Area = area,
+                Phone = phone,
+                Items = items,
+                SubtotalEtb = subtotalEtb,
+                DeliveryFeeEtb = deliveryFeeEtb,
+                ScheduledFor = scheduledFor
+            };
             _orders.Add(order);
             return order;
         }

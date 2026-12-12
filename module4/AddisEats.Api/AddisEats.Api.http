@@ -1,7 +1,7 @@
 @host = http://localhost:5190
 @api = {{host}}/api/v1
 
-### ---------- Restaurants ----------
+### ================= Restaurants =================
 
 ### List (defaults: page 1, limit 20)
 GET {{api}}/restaurants
@@ -10,7 +10,7 @@ Accept: application/json
 ### Filter by one area
 GET {{api}}/restaurants?area=Bole
 
-### Multi-value filter: Bole AND Piassa (repeated keys become a list)
+### Multi-value filter: Bole AND Piassa
 GET {{api}}/restaurants?areas=Bole&areas=Piassa
 
 ### Max delivery fee + paging
@@ -19,116 +19,266 @@ GET {{api}}/restaurants?maxFeeEtb=60&page=1&limit=3
 ### One restaurant (200)
 GET {{api}}/restaurants/3
 
-### Missing restaurant (404)
+### REJECT: missing restaurant (404 RESTAURANT_NOT_FOUND)
 GET {{api}}/restaurants/9999
 
-### FAILS THE ROUTE CONSTRAINT: "abc" is not an int, so no route matches (404)
+### REJECT: fails the route constraint (404 ROUTE_NOT_FOUND)
 GET {{api}}/restaurants/abc
 
-### Binding failure: page=abc (400, ProblemDetails)
+### REJECT: page is not a number (400 VALIDATION_FAILED)
 GET {{api}}/restaurants?page=abc
 
-### Business-rule check: page below 1 (400)
+### REJECT: page below 1 (400 VALIDATION_FAILED)
 GET {{api}}/restaurants?page=0
 
-### Menu for a restaurant
-GET {{api}}/restaurants/2/menu?category=Main
+### REJECT: limit over the cap of 100 (400 VALIDATION_FAILED)
+GET {{api}}/restaurants?limit=100000
 
-### Existing restaurant, no matching items (200 and [])
+### Unknown query parameter is ignored (200, all restaurants)
+GET {{api}}/restaurants?aera=Bole
+
+### Menu of a restaurant
+GET {{api}}/restaurants/1/menu?category=Main
+
+### Existing restaurant with no matching items is still 200 and empty
 GET {{api}}/restaurants/2/menu?category=Dessert
 
-### ---------- Orders ----------
+### REJECT: menu of a missing restaurant (404)
+GET {{api}}/restaurants/9999/menu
 
-### Place an order (201 + Location header)
+### ================= Menu =================
+
+### List
+GET {{api}}/menu?page=1
+
+### REJECT: page below 1 (400)
+GET {{api}}/menu?page=0
+
+### REJECT: missing menu item (404 MENU_ITEM_NOT_FOUND)
+GET {{api}}/menu/9999
+
+### Create a menu item (201)
+POST {{api}}/menu
+Content-Type: application/json
+
+{ "name": "Shiro Wat", "category": "Main", "priceEtb": 480.50 }
+
+### Delete a menu item (204, no body). Use the id from the 201 above. Deleting twice is not an error.
+DELETE {{api}}/menu/9
+
+### REJECT: price of zero (400, EtbAmount attribute)
+POST {{api}}/menu
+Content-Type: application/json
+
+{ "name": "Test", "category": "Main", "priceEtb": 0 }
+
+### REJECT: price with three decimals (400, EtbAmount attribute)
+POST {{api}}/menu
+Content-Type: application/json
+
+{ "name": "Test", "category": "Main", "priceEtb": 480.505 }
+
+### REJECT: every field wrong at once (400, all errors reported together)
+POST {{api}}/menu
+Content-Type: application/json
+
+{ "name": "", "category": "", "priceEtb": -5 }
+
+### ================= Orders =================
+# Restaurant 1 menu: 1 Doro Wat 450, 2 Kitfo 520, 3 Shiro 180, 4 Tibs 380, 5 Buna 40, 6 Chocolate Cake 110
+
+### Place an order (201 + Location). Total = 450x2 + 40 + 60 delivery = 1000
 POST {{api}}/orders
 Content-Type: application/json
 
 {
   "restaurantId": 1,
   "area": "Bole",
-  "qty": 2
+  "phone": "0911234567",
+  "items": [ { "menuItemId": 1, "qty": 2 }, { "menuItemId": 5, "qty": 1 } ]
 }
 
-### Read it back (first order of a fresh run is 91)
-GET {{api}}/orders/91
-
-### Missing order (404)
-GET {{api}}/orders/99999
-
-### FAILS THE ROUTE CONSTRAINT (404)
-GET {{api}}/orders/abc
-
-### Update status (200). Enums are strings.
-PATCH {{api}}/orders/91/status
+### Client tries to cheat with a total of 1 ETB: the field is ignored, the server total is 1000
+POST {{api}}/orders
 Content-Type: application/json
 
-{ "status": "Preparing" }
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911234567",
+  "totalEtb": 1,
+  "items": [ { "menuItemId": 1, "qty": 2 }, { "menuItemId": 5, "qty": 1 } ]
+}
 
-### Finish the order
+### Scheduled order (201)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "+251711234567",
+  "isScheduled": true,
+  "scheduledFor": "2030-01-01T18:30:00",
+  "items": [ { "menuItemId": 2, "qty": 1 } ]
+}
+
+### Read an order back
+GET {{api}}/orders/91
+
+### REJECT: missing order (404 ORDER_NOT_FOUND)
+GET {{api}}/orders/99999
+
+### REJECT: nothing valid at all (400, every invalid field reported at once)
+POST {{api}}/orders
+Content-Type: application/json
+
+{ }
+
+### REJECT: bad phone, bad quantity, bad area (400, three fields reported together)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "B",
+  "phone": "0811234567",
+  "items": [ { "menuItemId": 1, "qty": 0 } ]
+}
+
+### REJECT: scheduled but no time (400, IValidatableObject, two fields)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911234567",
+  "isScheduled": true,
+  "items": [ { "menuItemId": 1, "qty": 1 } ]
+}
+
+### REJECT: malformed JSON (400)
+POST {{api}}/orders
+Content-Type: application/json
+
+{ "restaurantId": 
+
+### REJECT: restaurant does not exist (404 RESTAURANT_NOT_FOUND)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 9999,
+  "area": "Bole",
+  "phone": "0911234567",
+  "items": [ { "menuItemId": 1, "qty": 1 } ]
+}
+
+### REJECT: restaurant 12 is a late-night kitchen, closed now (409 RESTAURANT_CLOSED)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 12,
+  "area": "Megenagna",
+  "phone": "0911234567",
+  "items": [ { "menuItemId": 67, "qty": 1 } ]
+}
+
+### REJECT: item 7 belongs to restaurant 2, not 1 (422 MENU_ITEM_NOT_IN_RESTAURANT)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911234567",
+  "items": [ { "menuItemId": 7, "qty": 1 } ]
+}
+
+### REJECT: food comes to 40 ETB, below the 100 ETB minimum (422 AMOUNT_INVALID)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911234567",
+  "items": [ { "menuItemId": 5, "qty": 1 } ]
+}
+
+### ================= Order status =================
+
+### Move an order along (200)
 PATCH {{api}}/orders/91/status
 Content-Type: application/json
 
 { "status": "Delivered" }
 
-### Change a delivered order (409 Conflict)
+### REJECT: change a delivered order (409 ORDER_ALREADY_FINALIZED)
 PATCH {{api}}/orders/91/status
 Content-Type: application/json
 
 { "status": "Preparing" }
 
-### Missing status (400)
+### REJECT: missing status (400)
 PATCH {{api}}/orders/91/status
 Content-Type: application/json
 
 { }
 
-### Unknown status name (400)
+### REJECT: unknown status name (400)
 PATCH {{api}}/orders/91/status
 Content-Type: application/json
 
 { "status": "Teleported" }
 
-### Status on a missing order (404)
+### REJECT: unknown status number (400)
+PATCH {{api}}/orders/91/status
+Content-Type: application/json
+
+{ "status": 99 }
+
+### REJECT: order does not exist (404 ORDER_NOT_FOUND)
 PATCH {{api}}/orders/99999/status
 Content-Type: application/json
 
 { "status": "Preparing" }
 
-### ---------- Day 54 ----------
+### REJECT: fails the route constraint (404 ROUTE_NOT_FOUND)
+PATCH {{api}}/orders/abc/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### ================= Exception handling (lab) =================
+
+### Charge accepted (200)
+POST {{api}}/lab/payment
+Content-Type: application/json
+
+{ "amountEtb": 100 }
+
+### REJECT: payment declined above the limit (402 PAYMENT_DECLINED, thrown then mapped)
+POST {{api}}/lab/payment
+Content-Type: application/json
+
+{ "amountEtb": 999999 }
+
+### REJECT: amount of zero (400, EtbAmount attribute)
+POST {{api}}/lab/payment
+Content-Type: application/json
+
+{ "amountEtb": 0 }
+
+### REJECT: deliberate crash (500 INTERNAL_ERROR, trace id, no exception text)
+GET {{api}}/lab/errors/boom
+
+### ================= Other =================
 
 ### Health
 GET {{api}}/health
 
-### Menu list
-GET {{api}}/menu?page=1
-
-### ---------- Day 56 route lab ----------
-
-### Ambiguity lab: id (200)
+### Ambiguity lab
 GET {{api}}/lab/ambiguous/5
-
-### Ambiguity lab: slug via distinct path (200)
-GET {{api}}/lab/ambiguous/by-slug/yod-abyssinia
-
-### ---------- Day 57 ----------
-
-### Limit over the cap (400, code VALIDATION_FAILED)
-GET {{api}}/restaurants?limit=100000
-
-### Unknown query parameter is ignored (200, all restaurants)
-GET {{api}}/restaurants?aera=Bole
-
-### Menu price of zero (422, code AMOUNT_INVALID)
-POST {{api}}/menu
-Content-Type: application/json
-
-{ "name": "Test", "category": "Main", "priceEtb": 0 }
-
-### Missing menu item (404, code MENU_ITEM_NOT_FOUND)
-GET {{api}}/menu/9999
-
-### Menu page below 1 (400, code VALIDATION_FAILED)
-GET {{api}}/menu?page=0
-
-### Empty collection is still 200
-GET {{api}}/restaurants/2/menu?category=Dessert

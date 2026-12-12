@@ -30,6 +30,14 @@ public sealed class MenuStore
         }
     }
 
+    public void Remove(int id)
+    {
+        lock (_lock)
+        {
+            _items.RemoveAll(i => i.Id == id);
+        }
+    }
+
     public MenuItem Add(string name, string category, decimal priceEtb)
     {
         lock (_lock)
