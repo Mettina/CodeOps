@@ -237,3 +237,60 @@ AddisEats.Api/
 The `/api/v1/lab/*` endpoints are Day 54 experiments (lifetimes, payment providers, options, DI errors, middleware order). Notes are in `docs/`.
 
 `bin/` and `obj/` are excluded by `.gitignore`.
+
+## Request pipeline (Day 59)
+
+| # | Line in `Program.cs` | Why it sits here |
+|---|---|---|
+| 1 | `ExceptionHandlingMiddleware` | Outermost, so it can catch failures from everything below |
+| 2 | `CorrelationIdMiddleware` | The id must exist before anything logs |
+| 3 | `RequestTimingMiddleware` | Early, so it measures nearly the whole pipeline; after 2, so its line carries the id |
+| 4 | `UseStatusCodePages` | Gives empty 401/404/405/415 responses a ProblemDetails body |
+| 5 | Swagger (Development only) | Answers `/swagger` and stops |
+| 6 | `UseHttpsRedirection` | Redirects before the request is processed further |
+| 7 | `UseCors("frontend")` | Before routing and auth, so preflight `OPTIONS` requests are answered |
+| 8 | `Map("/admin")` | A separate branch: API key check, then a terminal response |
+| 9 | `UseRouting` | Selects the endpoint without running it |
+| 10 | `UseRateLimiter` (commented, Day 63) | After routing, so limits can differ per endpoint |
+| 11 | `UseAuthentication` | Establishes who the caller is |
+| 12 | `UseAuthorization` | Decides whether that caller may proceed |
+| 13 | `MapControllers` | Terminal: runs the action |
+
+Lines 11 and 12 are active, not commented as on the reading sheet, because `/api/v1/lab/secret` already has `[Authorize]`.
+With them commented out, that route returned **500**: "contains authorization metadata, but a middleware was not found that supports authorization".
+
+### Log output: correct order
+
+`GET /api/v1/restaurants/1` with `X-Correlation-Id: bole-123` (scope noise trimmed):
+
+```text
+info: AuditActionFilter => CorrelationId:bole-123 => Audit: RestaurantsController.GetOne args: id=1
+info: RequestTimingMiddleware => CorrelationId:bole-123 GET /api/v1/restaurants/1 -> 200 in 28ms
+```
+
+### Log output: `UseAuthorization` moved above `UseAuthentication`
+
+`GET /api/v1/lab/secret` with a valid `X-Demo-User: almaz` returned **401 Unauthorized** (normally 200):
+
+```text
+info: DefaultAuthorizationService => Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: DemoAuthHandler => AuthenticationScheme: Demo was challenged.
+info: RequestTimingMiddleware => GET /api/v1/lab/secret -> 401 in 22ms
+```
+
+### Scoped service in a middleware constructor (lab, not kept in the code)
+
+A scoped `RequestHolder` stored the query string, waited 2 seconds, then wrote it back. Two requests, 0.5 s apart:
+
+| Injected through | Environment | Result |
+|---|---|---|
+| Constructor | Development | Startup crash: `Cannot resolve scoped service 'RequestHolder' from root provider` |
+| Constructor | Production | `asked ?almaz, holder says ?dawit`: both requests shared one instance |
+| `InvokeAsync` | Both | Each request read its own value from its own instance |
+
+Development catches the mistake because it validates scopes. Production does not by default.
+
+### Why the audit is a filter
+
+It needs the selected action's name and its bound arguments, which middleware does not get from model binding. The `phone` argument is masked so it stays out of the logs.

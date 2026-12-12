@@ -12,6 +12,7 @@ public static class ErrorCodes
     public const string MenuItemNotInRestaurant = "MENU_ITEM_NOT_IN_RESTAURANT";
     public const string PaymentDeclined = "PAYMENT_DECLINED";
     public const string RouteNotFound = "ROUTE_NOT_FOUND";
+    public const string ApiKeyRequired = "API_KEY_REQUIRED";
     public const string Forbidden = "FORBIDDEN";
     public const string InternalError = "INTERNAL_ERROR";
 }

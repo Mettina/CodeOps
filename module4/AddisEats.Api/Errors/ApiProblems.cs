@@ -16,7 +16,7 @@ public static class ApiProblems
             Title = title,
             Status = status,
             Detail = detail,
-            Instance = http.Request.Path.ToString()
+            Instance = (http.Request.PathBase + http.Request.Path).ToString()
         };
         problem.Extensions["code"] = code;
         problem.Extensions["traceId"] = http.TraceIdentifier;

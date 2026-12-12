@@ -3,6 +3,7 @@ using AddisEats.Api.Options;
 using AddisEats.Api.Services;
 using AddisEats.Api.Data;
 using AddisEats.Api.Errors;
+using AddisEats.Api.Filters;
 using AddisEats.Api.Middleware;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication;
@@ -17,7 +18,10 @@ builder.Services.AddSingleton<MenuStore>();
 builder.Services.AddScoped<IMenuService, MenuService>();
 // EXERCISE 1
 
-builder.Services.AddControllers().AddJsonOptions(o =>
+// DAY 59: show the correlation id (a log scope) on console log lines
+builder.Logging.AddSimpleConsole(o => { o.IncludeScopes = true; o.SingleLine = true; });
+
+builder.Services.AddControllers(o => o.Filters.Add<AuditActionFilter>()).AddJsonOptions(o =>
 {
     o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
     o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
@@ -34,7 +38,7 @@ builder.Services.Configure<ApiBehaviorOptions>(o =>
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
 {
     var pd = ctx.ProblemDetails;
-    pd.Extensions.TryAdd("traceId", ctx.HttpContext.TraceIdentifier);
+    pd.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier;   // overwrite the framework's own id
     pd.Extensions.TryAdd("code", pd.Status switch
     {
         404 => ErrorCodes.RouteNotFound,
@@ -83,10 +87,11 @@ builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 var app = builder.Build();
 
-// DAY 58: FIRST, so it wraps everything registered after it.
-app.UseMiddleware<ExceptionHandlingMiddleware>();
-app.UseStatusCodePages();
-
+// DAY 59: the pipeline. Order is behaviour; the reason for each line is in README.md.
+app.UseMiddleware<ExceptionHandlingMiddleware>();   // outermost
+app.UseMiddleware<CorrelationIdMiddleware>();       // id before any logging
+app.UseMiddleware<RequestTimingMiddleware>();       // measures everything below
+app.UseStatusCodePages();                           // body for empty 404/405/415
 
 if (app.Environment.IsDevelopment())
 {
@@ -95,11 +100,19 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors("frontend");
 
-// EXERCISE 8: swap these two lines for the experiment, then put them back
-app.UseAuthentication();
+// /admin is its own branch: it never reaches routing or the controllers.
+app.Map("/admin", admin =>
+{
+    admin.UseMiddleware<ApiKeyMiddleware>();
+    admin.Run(ctx => ctx.Response.WriteAsJsonAsync(new { message = "Admin area." }));
+});
+
+app.UseRouting();
+// app.UseRateLimiter();                            // Day 63
+app.UseAuthentication();                            // already in use by /api/v1/lab/secret
 app.UseAuthorization();
-
 app.MapControllers();
 
 app.Run();
