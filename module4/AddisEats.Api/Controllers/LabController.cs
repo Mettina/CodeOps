@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AddisEats.Api.Controllers;
 
 [ApiController]
+[Tags("Lab")]
 [Route("api/v1/lab")]
 public class LabController : ControllerBase
 {
@@ -16,7 +17,10 @@ public class LabController : ControllerBase
         _probe = probe;
     }
 
+    /// <summary>Lab: shows service lifetimes.</summary>
     [HttpGet("lifetime")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Lifetime() => Ok(new
     {
         controllerClock = Describe(_clock),

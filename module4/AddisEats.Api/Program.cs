@@ -7,6 +7,8 @@ using AddisEats.Api.Filters;
 using AddisEats.Api.Middleware;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.OpenApi.Models;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -31,7 +33,14 @@ builder.Services.AddControllers(o => o.Filters.Add<AuditActionFilter>()).AddJson
 // DAY 57: framework 400s use the same ProblemDetails shape (plus a "code") as our own errors
 builder.Services.Configure<ApiBehaviorOptions>(o =>
     o.InvalidModelStateResponseFactory = ctx =>
-        ApiProblems.Validation(ctx.ModelState, ctx.HttpContext));
+    {
+        // Field names only: the rejected values may be personal data.
+        ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("AddisEats.Api.Validation")
+            .LogInformation("Validation rejected {Fields}", string.Join(",",
+                ctx.ModelState.Where(e => e.Value!.Errors.Count > 0).Select(e => e.Key)));
+        return ApiProblems.Validation(ctx.ModelState, ctx.HttpContext);
+    });
 
 // DAY 58: responses with no body (a failed route constraint, a wrong verb) also get ProblemDetails,
 // carrying the same "code" and "traceId" as every other error.
@@ -48,7 +57,20 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
     });
 });
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+// DAY 60: SWAGGER-BEGIN
+builder.Services.AddSwaggerGen(o =>
+{
+    o.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Addis Eats API",
+        Version = "v1",
+        Description = "Ordering and delivery for restaurants in Addis Ababa.\n\n" +
+                      "Errors are ProblemDetails. Switch on the `code` field, not on the message."
+    });
+    var xml = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    o.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, xml));
+});
+// DAY 60: SWAGGER-END
 
 // EXERCISE 3 (real clock). Comment out while you run Exercise 4, restore afterwards.
 // builder.Services.AddSingleton<IClock, RealClock>();

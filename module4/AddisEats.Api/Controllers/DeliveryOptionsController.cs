@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 namespace AddisEats.Api.Controllers;
 
 [ApiController]
+[Tags("Lab")]
 [Route("api/v1/lab/delivery-options")]
 public class DeliveryOptionsController : ControllerBase
 {
@@ -13,7 +14,10 @@ public class DeliveryOptionsController : ControllerBase
     public DeliveryOptionsController(IOptions<DeliveryOptions> options)
         => _options = options.Value;
 
+    /// <summary>Lab: shows delivery fee settings.</summary>
     [HttpGet]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Get() => Ok(new
     {
         freeAboveEtb = _options.FreeAboveEtb,

@@ -1,0 +1,6 @@
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911234567",
+  "items": [ { "menuItemId": 1, "qty": 2 }, { "menuItemId": 5, "qty": 1 } ]
+}

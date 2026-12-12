@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 namespace AddisEats.Api.Controllers;
 
 [ApiController]
+[Tags("Menu")]
 [Route("api/v1/menu")]
 public class MenuController : ApiControllerBase
 {
@@ -20,7 +21,11 @@ public class MenuController : ApiControllerBase
         _menuOptions = menuOptions.Value;
     }
 
+    /// <summary>Lists menu items, optionally by category.</summary>
     [HttpGet]
+    [ProducesResponseType(typeof(PagedResult<MenuItem>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public ActionResult<PagedResult<MenuItem>> GetAll(
         [FromQuery] string? category,
         [FromQuery] int page = 1)
@@ -35,7 +40,11 @@ public class MenuController : ApiControllerBase
         return new PagedResult<MenuItem>(items, page, _menuOptions.DefaultPageSize, _menuService.Count(category));
     }
 
+    /// <summary>Gets one menu item.</summary>
     [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(MenuItem), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public ActionResult<MenuItem> GetById(int id)
     {
         var result = _menuService.GetById(id);
@@ -47,7 +56,12 @@ public class MenuController : ApiControllerBase
         return result.Value!;
     }
 
+    /// <summary>Adds a menu item.</summary>
     [HttpPost]
+    [ProducesResponseType(typeof(MenuItem), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public ActionResult<MenuItem> Create(CreateMenuItemRequest request)
     {
         // Name, category and price are checked by the attributes on CreateMenuItemRequest.
@@ -56,8 +70,10 @@ public class MenuController : ApiControllerBase
     }
 
     // DELETE /api/v1/menu/9  ->  204 with no body. Deleting twice is not an error.
+    /// <summary>Removes a menu item. Deleting twice is not an error.</summary>
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Delete(int id)
     {
         _menuService.Delete(id);

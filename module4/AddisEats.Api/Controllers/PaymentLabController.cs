@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AddisEats.Api.Controllers;
 
 [ApiController]
+[Tags("Lab")]
 [Route("api/v1/lab/payment")]
 public class PaymentLabController : ApiControllerBase
 {
@@ -15,11 +16,19 @@ public class PaymentLabController : ApiControllerBase
 
     public class ChargeRequest
     {
+        /// <summary>Amount in ETB.</summary>
+        /// <example>480.50</example>
         [EtbAmount]
         public decimal AmountEtb { get; set; }
     }
 
+    /// <summary>Lab: charges an amount with the configured provider.</summary>
     [HttpPost]
+    [ProducesResponseType(typeof(PaymentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status402PaymentRequired)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Charge(ChargeRequest request)
     {
         PaymentResult result = _provider.Charge(request.AmountEtb);

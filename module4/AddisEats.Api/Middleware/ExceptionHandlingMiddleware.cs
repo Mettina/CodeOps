@@ -24,8 +24,16 @@ public sealed class ExceptionHandlingMiddleware
 		catch (Exception ex)
 		{
 			// Log once, here, with everything. The client gets none of it.
-			_log.LogError(ex, "Unhandled exception on {Method} {Path} (trace {TraceId})",
+			if (ex is PaymentDeclinedException declined)
+			{
+				_log.LogWarning("{Provider} declined a charge on {Method} {Path} (trace {TraceId})",
+					declined.Provider, ctx.Request.Method, ctx.Request.Path, ctx.TraceIdentifier);
+			}
+			else
+			{
+				_log.LogError(ex, "Unhandled exception on {Method} {Path} (trace {TraceId})",
 				ctx.Request.Method, ctx.Request.Path, ctx.TraceIdentifier);
+			}
 
 			if (ctx.Response.HasStarted)
 			{

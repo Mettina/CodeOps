@@ -17,23 +17,29 @@ public sealed class OrderService : IOrderService
     private readonly IRestaurantService _restaurants;
     private readonly IRestaurantMenuService _menu;
     private readonly IClock _clock;
+    private readonly ILogger<OrderService> _log;
 
     public OrderService(OrderStore store, IRestaurantService restaurants,
-                        IRestaurantMenuService menu, IClock clock)
+                        IRestaurantMenuService menu, IClock clock,
+                        ILogger<OrderService> log)
     {
         _store = store;
         _restaurants = restaurants;
         _menu = menu;
         _clock = clock;
+        _log = log;
     }
 
     // Layer 4: business rules. Each one stops at the first failure.
     public Result<Order> Place(CreateOrderRequest request)
     {
+        _log.LogInformation("Placing order for restaurant {RestaurantId} with {LineCount} lines",
+            request.RestaurantId, request.Items.Count);
+
         var found = _restaurants.GetById(request.RestaurantId);
         if (!found.IsSuccess)
         {
-            return Result<Order>.Fail(found.Error!);
+            return Reject(found.Error!.Code, request.RestaurantId, Result<Order>.Fail(found.Error!));
         }
 
         Restaurant restaurant = found.Value!;
@@ -42,9 +48,9 @@ public sealed class OrderService : IOrderService
         if (!restaurant.IsOpenAt(addisNow))
         {
             string opensAt = restaurant.OpensAt.ToString("HH':'mm");
-            return Result<Order>.Fail(ErrorCodes.RestaurantClosed,
+            return Reject(ErrorCodes.RestaurantClosed, request.RestaurantId, Result<Order>.Fail(ErrorCodes.RestaurantClosed,
                 $"{restaurant.Name} is closed right now. It opens at {opensAt}.",
-                StatusCodes.Status409Conflict);
+                StatusCodes.Status409Conflict));
         }
 
         // Prices come from the menu we hold, never from the client.
@@ -56,9 +62,9 @@ public sealed class OrderService : IOrderService
         {
             if (!menu.TryGetValue(line.MenuItemId, out RestaurantMenuItem? item))
             {
-                return Result<Order>.Fail(ErrorCodes.MenuItemNotInRestaurant,
+                return Reject(ErrorCodes.MenuItemNotInRestaurant, request.RestaurantId, Result<Order>.Fail(ErrorCodes.MenuItemNotInRestaurant,
                     $"Menu item {line.MenuItemId} is not on the menu of {restaurant.Name}.",
-                    StatusCodes.Status422UnprocessableEntity);
+                    StatusCodes.Status422UnprocessableEntity));
             }
 
             lines.Add(new OrderLine(item.Id, item.Name, line.Qty, item.PriceEtb));
@@ -67,14 +73,24 @@ public sealed class OrderService : IOrderService
         decimal subtotal = lines.Sum(l => l.LineTotalEtb);
         if (subtotal < MinimumOrderEtb)
         {
-            return Result<Order>.Fail(ErrorCodes.AmountInvalid,
+            return Reject(ErrorCodes.AmountInvalid, request.RestaurantId, Result<Order>.Fail(ErrorCodes.AmountInvalid,
                 $"The minimum order is {MinimumOrderEtb:0.00} ETB; this order is {subtotal:0.00} ETB.",
-                StatusCodes.Status422UnprocessableEntity);
+                StatusCodes.Status422UnprocessableEntity));
         }
 
         Order order = _store.Add(restaurant.Id, request.Area, request.Phone, lines,
                                  subtotal, restaurant.DeliveryFeeEtb, request.ScheduledFor);
+        _log.LogDebug("Order {OrderId} delivery fee {DeliveryFeeEtb} ETB", order.Id, restaurant.DeliveryFeeEtb);
+        _log.LogInformation("Order {OrderId} placed for restaurant {RestaurantId}, subtotal {SubtotalEtb} ETB",
+            order.Id, restaurant.Id, subtotal);
         return Result<Order>.Ok(order);
+    }
+
+    // A business rule saying no is normal traffic: Information, not Error.
+    private Result<Order> Reject(string code, int restaurantId, Result<Order> result)
+    {
+        _log.LogInformation("Order rejected for restaurant {RestaurantId}: {Code}", restaurantId, code);
+        return result;
     }
 
     public Result<Order> GetById(int id)
@@ -98,10 +114,13 @@ public sealed class OrderService : IOrderService
         // A delivered or cancelled order is finished and cannot change again.
         if (existing.Status is OrderStatus.Delivered or OrderStatus.Cancelled)
         {
+            _log.LogInformation("Status change rejected for order {OrderId}: {Code}", id, ErrorCodes.OrderAlreadyFinalized);
             return Result<Order>.Fail(ErrorCodes.OrderAlreadyFinalized,
                 $"Order {id} is already {existing.Status}.", StatusCodes.Status409Conflict);
         }
 
-        return Result<Order>.Ok(_store.SetStatus(id, status)!);
+        Order updated = _store.SetStatus(id, status)!;
+        _log.LogInformation("Order {OrderId} status changed to {Status}", id, status);
+        return Result<Order>.Ok(updated);
     }
 }

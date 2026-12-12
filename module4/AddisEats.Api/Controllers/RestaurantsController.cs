@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AddisEats.Api.Controllers;
 
 [ApiController]
+[Tags("Restaurants")]
 [Route("api/v1/restaurants")]
 public class RestaurantsController : ApiControllerBase
 {
@@ -19,9 +20,11 @@ public class RestaurantsController : ApiControllerBase
     }
 
     // GET /api/v1/restaurants?area=Bole&areas=Piassa&maxFeeEtb=80&page=1&limit=5
+    /// <summary>Lists restaurants, filtered by area or delivery fee.</summary>
     [HttpGet]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(PagedResult<RestaurantDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public ActionResult<PagedResult<RestaurantDto>> GetAll([FromQuery] RestaurantQuery q)
     {
         var results = _restaurants.Search(q).Select(r => r.ToDto()).ToList();
@@ -29,9 +32,11 @@ public class RestaurantsController : ApiControllerBase
     }
 
     // GET /api/v1/restaurants/3
+    /// <summary>Gets one restaurant.</summary>
     [HttpGet("{id:int}")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(RestaurantDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public ActionResult<RestaurantDto> GetOne(int id)
     {
         var result = _restaurants.GetById(id);
@@ -44,9 +49,11 @@ public class RestaurantsController : ApiControllerBase
     }
 
     // GET /api/v1/restaurants/3/menu?category=Main
+    /// <summary>Gets the menu of one restaurant.</summary>
     [HttpGet("{id:int}/menu")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(PagedResult<MenuItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public ActionResult<PagedResult<MenuItemDto>> GetMenu(int id, [FromQuery] string? category)
     {
         var restaurant = _restaurants.GetById(id);

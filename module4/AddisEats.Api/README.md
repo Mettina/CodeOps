@@ -293,4 +293,66 @@ Development catches the mistake because it validates scopes. Production does not
 
 ### Why the audit is a filter
 
-It needs the selected action's name and its bound arguments, which middleware does not get from model binding. The `phone` argument is masked so it stays out of the logs.
+It needs the selected action's name and its bound arguments, which middleware does not get from model binding. Only numbers, flags and enums are written; text and request bodies are not.
+
+## Logging policy (Day 60)
+
+Every log call uses a message template with named placeholders. One request line per request, with a correlation id.
+
+| Event | Level |
+|---|---|
+| Request completed | Information |
+| Request over 1 second | Warning |
+| Order placed or status changed | Information |
+| Validation or business rule rejected a request | Information |
+| Payment declined | Warning |
+| Payment provider unreachable (no real provider yet) | Error |
+| Unhandled exception | Error |
+| Database unreachable (no database yet) | Critical |
+
+**Never logged:** passwords, tokens, API keys, phone numbers, addresses, request bodies, connection strings, payment details.
+
+## Error catalogue
+
+Clients must switch on `code`, not on the message.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `VALIDATION_FAILED` | A field or query value is invalid |
+| 401 | `API_KEY_REQUIRED` | `/admin` without the right key |
+| 401 | `HTTP_ERROR` | No `X-Demo-User` on a protected route |
+| 402 | `PAYMENT_DECLINED` | The provider refused the charge |
+| 403 | `FORBIDDEN` | Not permitted |
+| 404 | `RESTAURANT_NOT_FOUND`, `ORDER_NOT_FOUND`, `MENU_ITEM_NOT_FOUND` | No such item |
+| 404 | `ROUTE_NOT_FOUND` | No such route |
+| 405 | `METHOD_NOT_ALLOWED` | Wrong verb |
+| 409 | `RESTAURANT_CLOSED` | Not open now |
+| 409 | `ORDER_ALREADY_FINALIZED` | Delivered or cancelled |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | The body is not JSON |
+| 422 | `MENU_ITEM_NOT_IN_RESTAURANT`, `AMOUNT_INVALID` | A business rule failed |
+| 500 | `INTERNAL_ERROR` | Unexpected failure; quote the `traceId` |
+
+## Logging exercises
+
+**Volume for one `POST /api/v1/orders`:** 4 lines at Information, 6 with `AddisEats` at Debug (adds the authentication check and the delivery fee).
+
+**How the correlation id reaches `OrderService`:** `CorrelationIdMiddleware` opens a log scope before calling the next component, so every line written inside that call inherits it.
+
+**Personal data audit:**
+
+| Found | Fix |
+|---|---|
+| The audit filter wrote the whole order request, including `area` | It now writes only numbers, flags and enums |
+| A caller could put any text, such as a phone number with `+`, in `X-Correlation-Id` | Only letters, digits, `-` and `_` are accepted. A digits-only value still passes |
+| The unhandled exception log includes the exception message | Kept for debugging; never put personal data or secrets in exception messages |
+
+## API specification
+
+With the API running, from `AddisEats.Api`:
+
+```powershell
+New-Item -ItemType Directory -Force docs
+curl.exe http://localhost:5190/swagger/v1/swagger.json -o docs/openapi.json
+```
+
+Use the `http` launch profile (`dotnet run --launch-profile http`) so the request is not redirected to HTTPS.

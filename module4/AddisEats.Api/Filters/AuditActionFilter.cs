@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace AddisEats.Api.Filters;
@@ -20,14 +18,12 @@ public sealed class AuditActionFilter : IActionFilter
 
     public void OnActionExecuted(ActionExecutedContext ctx) { }
 
-    // Customer phone numbers must not end up in the logs.
-    private static string Describe(object? value)
+    // Logs ids, numbers, flags and enums. Text and request bodies are never written,
+    // because a client can put anything in them.
+    private static string Describe(object? value) => value switch
     {
-        JsonNode? node = JsonSerializer.SerializeToNode(value, JsonSerializerOptions.Web);
-        if (node is JsonObject obj && obj.ContainsKey("phone"))
-        {
-            obj["phone"] = "***";
-        }
-        return node?.ToJsonString() ?? "null";
-    }
+        null => "null",
+        int or long or decimal or bool or Enum => value.ToString()!,
+        _ => $"<{value.GetType().Name}>"
+    };
 }

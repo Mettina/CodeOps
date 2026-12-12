@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AddisEats.Api.Controllers;
 
 [ApiController]
+[Tags("Health")]
 [Route("api/v1/health")]
 public class HealthController : ControllerBase
 {
@@ -16,7 +17,10 @@ public class HealthController : ControllerBase
         _environment = environment;
     }
 
+    /// <summary>Checks that the API is running.</summary>
     [HttpGet]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Get()
         => Ok(new
         {

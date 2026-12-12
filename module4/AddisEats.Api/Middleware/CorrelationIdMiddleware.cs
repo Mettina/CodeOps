@@ -21,6 +21,8 @@ public sealed class CorrelationIdMiddleware
         // The length limit stops a client from flooding the logs.
         string? incoming = ctx.Request.Headers[HeaderName].FirstOrDefault();
         string id = string.IsNullOrWhiteSpace(incoming) || incoming.Length > MaxLength
+                    || !incoming.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
+                    || incoming.All(char.IsAsciiDigit)
             ? Guid.NewGuid().ToString("N")
             : incoming;
 
