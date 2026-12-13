@@ -1,4 +1,3 @@
-using AddisEats.Api.Auth;
 using AddisEats.Api.Options;
 using AddisEats.Api.Services;
 using AddisEats.Api.Data;
@@ -11,6 +10,10 @@ using Microsoft.OpenApi.Models;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+using AddisEats.Api.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -91,9 +94,25 @@ builder.Services.Configure<DeliveryOptions>(builder.Configuration.GetSection(Del
 // EXERCISE 7
 builder.Services.AddScoped<IReceiptFormatter, ReceiptFormatter>();
 
-// EXERCISE 8
-builder.Services.AddAuthentication(DemoAuthHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, DemoAuthHandler>(DemoAuthHandler.SchemeName, _ => { });
+builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
+var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
+    ?? throw new InvalidOperationException("Jwt configuration is required.");
+
+builder.Services.AddSingleton<AuthStore>();
+builder.Services.AddSingleton<TokenService>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = jwt.Issuer,
+        ValidateAudience = true,
+        ValidAudience = jwt.Audience,
+        ValidateLifetime = true,
+        ClockSkew = TimeSpan.FromSeconds(30),
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey))
+    });
 builder.Services.AddAuthorization();
 
 // DAY 55

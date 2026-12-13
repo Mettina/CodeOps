@@ -1,6 +1,7 @@
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
@@ -8,6 +9,7 @@ namespace AddisEats.Api.Controllers;
 [ApiController]
 [Tags("Orders")]
 [Route("api/v1/orders")]
+[Authorize]
 public class OrdersController : ApiControllerBase
 {
     private readonly IOrderService _orders;
@@ -21,6 +23,7 @@ public class OrdersController : ApiControllerBase
     /// <response code="500">INTERNAL_ERROR.</response>
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public ActionResult<OrderDto> GetOne(int id)
@@ -46,6 +49,7 @@ public class OrdersController : ApiControllerBase
     /// <response code="500">INTERNAL_ERROR.</response>
     [HttpPost]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
@@ -74,6 +78,7 @@ public class OrdersController : ApiControllerBase
     /// <response code="500">INTERNAL_ERROR.</response>
     [HttpPatch("{id:int}/status")]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]

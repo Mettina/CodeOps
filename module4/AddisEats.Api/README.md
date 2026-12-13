@@ -3,6 +3,18 @@
 ASP.NET Core Web API (controllers) behind the Addis Eats frontend.
 IBT CodeOps, .NET track. Capstone repository, started on Day 55.
 
+## Authentication (Day 61)
+
+The API uses 15-minute JWT access tokens and 14-day opaque refresh tokens. Seed login users all use password `Addis123!`:
+
+| Phone | Role |
+|---|---|
+| `0911111111` | Customer |
+| `0922222222` | Restaurant |
+| `0933333333` | Courier |
+
+`Jwt:SigningKey` is temporary development configuration until Day 63 introduces a secure secret store.
+
 ## Run it
 
 ```powershell

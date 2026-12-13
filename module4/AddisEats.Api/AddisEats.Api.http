@@ -1,6 +1,55 @@
 @host = http://localhost:5190
 @api = {{host}}/api/v1
 
+### ================= Authentication =================
+
+### Login seed customer
+# @name login
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "mobileNumber": "0911111111",
+  "password": "Addis123!"
+}
+
+### Copy accessToken from login response
+@accessToken = replace-with-access-token
+@refreshToken = replace-with-refresh-token
+
+### Authorized call
+GET {{api}}/orders/91
+Authorization: Bearer {{accessToken}}
+
+### Unauthorized call
+GET {{api}}/orders/91
+
+### Refresh token
+POST {{api}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Logout
+POST {{api}}/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Change password (requires access token)
+POST {{api}}/auth/change-password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Addis123!",
+  "newPassword": "NewPassword123!"
+}
+
 ### ================= Restaurants =================
 
 ### List (defaults: page 1, limit 20)
