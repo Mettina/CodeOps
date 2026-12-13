@@ -31,7 +31,7 @@ public sealed class OrderService : IOrderService
     }
 
     // Layer 4: business rules. Each one stops at the first failure.
-    public Result<Order> Place(CreateOrderRequest request)
+    public Result<Order> Place(CreateOrderRequest request, int customerId)
     {
         _log.LogInformation("Placing order for restaurant {RestaurantId} with {LineCount} lines",
             request.RestaurantId, request.Items.Count);
@@ -78,7 +78,7 @@ public sealed class OrderService : IOrderService
                 StatusCodes.Status422UnprocessableEntity));
         }
 
-        Order order = _store.Add(restaurant.Id, request.Area, request.Phone, lines,
+        Order order = _store.Add(restaurant.Id, customerId, request.Area, request.Phone, lines,
                                  subtotal, restaurant.DeliveryFeeEtb, request.ScheduledFor);
         _log.LogDebug("Order {OrderId} delivery fee {DeliveryFeeEtb} ETB", order.Id, restaurant.DeliveryFeeEtb);
         _log.LogInformation("Order {OrderId} placed for restaurant {RestaurantId}, subtotal {SubtotalEtb} ETB",

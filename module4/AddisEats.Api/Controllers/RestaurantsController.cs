@@ -1,6 +1,7 @@
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
@@ -8,6 +9,7 @@ namespace AddisEats.Api.Controllers;
 [ApiController]
 [Tags("Restaurants")]
 [Route("api/v1/restaurants")]
+[AllowAnonymous]
 public class RestaurantsController : ApiControllerBase
 {
     private readonly IRestaurantService _restaurants;

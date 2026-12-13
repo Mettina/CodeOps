@@ -1,0 +1,10 @@
+{
+  "ExpandedNodes": [
+    "",
+    "\\AddisEats.Api",
+    "\\AddisEats.Api\\Filters",
+    "\\AddisEats.Api\\Middleware"
+  ],
+  "SelectedNode": "\\AddisEats.Api\\Middleware\\CorrelationIdMiddleware.cs",
+  "PreviewInSolutionExplorer": false
+}

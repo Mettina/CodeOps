@@ -5,6 +5,10 @@ namespace AddisEats.Api.Models;
 
 public class CreateMenuItemRequest
 {
+    /// <summary>The restaurant that owns this menu item.</summary>
+    [Range(1, int.MaxValue)]
+    public int RestaurantId { get; set; }
+
     /// <summary>Dish name.</summary>
     /// <example>Shiro Wat</example>
     [Required(ErrorMessage = "A name is required.")]

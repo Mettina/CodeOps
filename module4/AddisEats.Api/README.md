@@ -15,6 +15,26 @@ The API uses 15-minute JWT access tokens and 14-day opaque refresh tokens. Seed 
 
 `Jwt:SigningKey` is temporary development configuration until Day 63 introduces a secure secret store.
 
+## Authorization (Day 62)
+
+The fallback policy requires authentication unless an endpoint explicitly opts into anonymous access. Restaurant and menu browsing, health checks, and register/login/refresh/logout are public. The `/admin` branch uses its API-key middleware. Lab routes require a bearer token.
+
+| Operation | Anonymous | Customer | Restaurant | Courier |
+|---|---:|---:|---:|---:|
+| Browse restaurants and menus | Yes | Yes | Yes | Yes |
+| Place an order | No | Yes | No | No |
+| Read an order | No | Own orders | Orders for owned restaurant | Assigned orders only |
+| Cancel an order (`PATCH status=Cancelled`) | No | Own orders | Orders for owned restaurant | No |
+| Update order status | No | No | Orders for owned restaurant | Assigned orders only |
+| Create/edit/delete a menu item | No | No | Own restaurant only, verified | No |
+| View payment detail | Not implemented | Not implemented | Not implemented | Not implemented |
+
+Order resource authorization loads the order first, then checks the operation against its customer, restaurant, or courier user ID. Missing orders return 404 before authorization; an existing resource the caller cannot access returns 403. The seeded Customer account owns newly placed orders when it is logged in; the seeded Restaurant account (user id 2) owns restaurant 1. No courier assignment flow exists yet, so couriers cannot read or update any order.
+
+The `VerifiedRestaurant` policy combines the `Restaurant` role with a `verified=true` claim. A new account cannot self-verify; only the seeded restaurant account currently has the claim. Resource handlers additionally confirm that the restaurant user owns the restaurant being changed. A role is a category, while verification is an independent condition, so a roles-only attribute cannot express this AND rule.
+
+401 means the caller is not authenticated. 403 means the caller is authenticated but lacks the required role or resource permission; clients should not refresh on 403. Swagger documents these responses on protected operations.
+
 ## Run it
 
 ```powershell
@@ -39,17 +59,18 @@ Every route, status code and error shape follows this design. Base path `/api/v1
 | GET | `/restaurants/{id:int}/menu` | Menu of one restaurant | 200 (empty `data` if the category has no items) | 404 `RESTAURANT_NOT_FOUND` |
 | GET | `/menu` | List menu items | 200 | 400 `VALIDATION_FAILED` |
 | GET | `/menu/{id:int}` | Read one menu item | 200 | 404 `MENU_ITEM_NOT_FOUND` |
-| DELETE | `/menu/{id:int}` | Remove a menu item (deleting twice is not an error) | 204, no body | none (a failed `:int` constraint is 404 `ROUTE_NOT_FOUND`) |
-| POST | `/menu` | Create a menu item | 201 + `Location` | 400 `VALIDATION_FAILED` (a missing field, or a price that is not above zero or has more than two decimals) |
-| GET | `/orders/{id:int}` | Read one order | 200 | 404 `ORDER_NOT_FOUND` |
-| POST | `/orders` | Place an order (prices and totals are computed on the server) | 201 + `Location` | 400 `VALIDATION_FAILED`, 404 `RESTAURANT_NOT_FOUND`, 409 `RESTAURANT_CLOSED`, 422 `MENU_ITEM_NOT_IN_RESTAURANT` or `AMOUNT_INVALID` |
-| PATCH | `/orders/{id:int}/status` | Change an order's status | 200 | 400 `VALIDATION_FAILED`, 404 `ORDER_NOT_FOUND`, 409 `ORDER_ALREADY_FINALIZED` |
+| DELETE | `/menu/{id:int}` | Remove a menu item owned by the authenticated restaurant (deleting twice is not an error) | 204, no body | 401, 403, 404 |
+| POST | `/menu` | Create a menu item for an owned restaurant | 201 + `Location` | 400 (invalid fields), 401, 403, 404 |
+| PUT | `/menu/{id:int}` | Edit a menu item owned by the authenticated restaurant | 200 | 400, 401, 403, 404 |
+| GET | `/orders/{id:int}` | Read an owned/assigned order | 200 | 401, 403, 404 `ORDER_NOT_FOUND` |
+| POST | `/orders` | Place an order as a customer (prices and totals are computed on the server) | 201 + `Location` | 400, 401, 403, 404, 409, 422 |
+| PATCH | `/orders/{id:int}/status` | Change or cancel an order, subject to resource permissions | 200 | 400, 401, 403, 404, 409 |
 | GET | `/health` | Liveness check | 200 | none |
 
 Query parameters: `/restaurants` takes `area`, `areas` (repeat the key), `maxFeeEtb`, `page` (default 1, max 10000) and `limit` (default 20, max 100). `/menu` takes `category` and `page`. `/restaurants/{id}/menu` takes `category`.
 
 Every endpoint can also return 500 `INTERNAL_ERROR` from the global exception middleware (Day 58), with a trace id and no exception detail.
-`200`, `201` and `204` are used distinctly: 200 returns data, 201 creates (with `Location`), and 204 (only `DELETE /menu/{id}`) succeeds with no body at all.
+`200`, `201` and `204` are used distinctly: 200 returns data, 201 creates (with `Location`), and 204 (menu deletion, logout, and password change) succeeds with no body.
 `/lab/*` routes are experiments from Days 51 to 54 and are not part of the API design.
 
 ### Response shapes
@@ -243,7 +264,7 @@ AddisEats.Api/
 |---|---|---|---|
 | GET | `/api/v1/menu?category=&page=&pageSize=` | 200 | 400 |
 | GET | `/api/v1/menu/{id}` | 200 | 404 |
-| POST | `/api/v1/menu` | 201 with `Location` header | 400 (price at or below 0) |
+| POST | `/api/v1/menu` | 201 with `Location` header | 400 (invalid restaurant or menu fields), 401, 403 |
 | GET | `/api/v1/health` | 200 | none |
 
 The `/api/v1/lab/*` endpoints are Day 54 experiments (lifetimes, payment providers, options, DI errors, middleware order). Notes are in `docs/`.

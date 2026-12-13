@@ -7,7 +7,7 @@ public static class SeedData
     public static List<Restaurant> Restaurants() => new()
     {
         // Bole (5)
-        new Restaurant { Id = 1,  Name = "Abay Grill",              Area = "Bole",      DeliveryFeeEtb = 60m,  OwnerPhone = "+251900000001", CommissionRate = 0.12m },
+        new Restaurant { Id = 1,  Name = "Abay Grill",              Area = "Bole",      DeliveryFeeEtb = 60m,  OwnerPhone = "+251900000001", OwnerUserId = 2, CommissionRate = 0.12m },
         new Restaurant { Id = 2,  Name = "Bole Tibs House",         Area = "Bole",      DeliveryFeeEtb = 50m,  OwnerPhone = "+251900000002", CommissionRate = 0.10m },
         new Restaurant { Id = 3,  Name = "Gojo Kitfo",              Area = "Bole",      DeliveryFeeEtb = 70m,  OwnerPhone = "+251900000003", CommissionRate = 0.15m },
         new Restaurant { Id = 4,  Name = "Selam Shiro Bet",         Area = "Bole",      DeliveryFeeEtb = 45m,  OwnerPhone = "+251900000004", CommissionRate = 0.10m },

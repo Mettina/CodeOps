@@ -8,7 +8,7 @@ public sealed class OrderStore
     private readonly List<Order> _orders = new();
     private int _nextId = 91;
 
-    public Order Add(int restaurantId, string area, string phone, IReadOnlyList<OrderLine> items,
+    public Order Add(int restaurantId, int customerId, string area, string phone, IReadOnlyList<OrderLine> items,
                      decimal subtotalEtb, decimal deliveryFeeEtb, DateTime? scheduledFor)
     {
         lock (_lock)
@@ -17,6 +17,7 @@ public sealed class OrderStore
             {
                 Id = _nextId++,
                 RestaurantId = restaurantId,
+                CustomerId = customerId,
                 Area = area,
                 Phone = phone,
                 Items = items,

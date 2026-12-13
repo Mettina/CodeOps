@@ -1,4 +1,5 @@
 using AddisEats.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
@@ -6,6 +7,7 @@ namespace AddisEats.Api.Controllers;
 [ApiController]
 [Tags("Lab")]
 [Route("api/v1/lab")]
+[Authorize]
 public class LabController : ControllerBase
 {
     private readonly IClock _clock;
@@ -19,6 +21,7 @@ public class LabController : ControllerBase
 
     /// <summary>Lab: shows service lifetimes.</summary>
     [HttpGet("lifetime")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Lifetime() => Ok(new

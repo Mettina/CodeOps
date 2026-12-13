@@ -16,4 +16,23 @@ public sealed class RestaurantMenuService : IRestaurantMenuService
                           || m.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
               .OrderBy(m => m.Id)
               .ToList();
+
+    public IReadOnlyList<RestaurantMenuItem> All(string? category)
+        => _db.MenuItems
+              .Where(m => string.IsNullOrWhiteSpace(category)
+                          || m.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
+              .OrderBy(m => m.Id)
+              .ToList();
+
+    public RestaurantMenuItem? Find(int id)
+        => _db.MenuItems.SingleOrDefault(item => item.Id == id);
+
+    public RestaurantMenuItem Add(int restaurantId, string name, string category, decimal priceEtb)
+        => _db.AddMenuItem(restaurantId, name, category, priceEtb);
+
+    public bool Update(int id, string name, string category, decimal priceEtb)
+        => _db.UpdateMenuItem(id, name, category, priceEtb);
+
+    public bool Remove(int id)
+        => _db.RemoveMenuItem(id);
 }

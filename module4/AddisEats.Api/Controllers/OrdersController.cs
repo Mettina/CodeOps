@@ -1,7 +1,9 @@
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Services;
+using AddisEats.Api.Authorization;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
@@ -13,8 +15,13 @@ namespace AddisEats.Api.Controllers;
 public class OrdersController : ApiControllerBase
 {
     private readonly IOrderService _orders;
+    private readonly IAuthorizationService _authorization;
 
-    public OrdersController(IOrderService orders) => _orders = orders;
+    public OrdersController(IOrderService orders, IAuthorizationService authorization)
+    {
+        _orders = orders;
+        _authorization = authorization;
+    }
 
     // GET /api/v1/orders/91
     /// <summary>Gets one order by its id.</summary>
@@ -24,15 +31,20 @@ public class OrdersController : ApiControllerBase
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
-    public ActionResult<OrderDto> GetOne(int id)
+    public async Task<ActionResult<OrderDto>> GetOne(int id)
     {
         var result = _orders.GetById(id);
         if (!result.IsSuccess)
         {
             return Fail(result.Error!);
         }
+
+        var authorization = await _authorization.AuthorizeAsync(User, result.Value, OrderOperations.Read);
+        if (!authorization.Succeeded)
+            return Forbid();
 
         return result.Value!.ToDto();
     }
@@ -50,15 +62,21 @@ public class OrdersController : ApiControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+    [Authorize(Roles = "Customer")]
     public ActionResult<OrderDto> Create([FromBody] CreateOrderRequest req)
     {
-        var result = _orders.Place(req);
+        var customerId = OrderReadHandler.GetUserId(User);
+        if (customerId is null)
+            return Unauthorized();
+
+        var result = _orders.Place(req, customerId.Value);
         if (!result.IsSuccess)
         {
             return Fail(result.Error!);
@@ -79,12 +97,13 @@ public class OrdersController : ApiControllerBase
     [HttpPatch("{id:int}/status")]
     [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
-    public ActionResult<OrderDto> UpdateStatus(int id, [FromBody] UpdateOrderStatusRequest req)
+    public async Task<ActionResult<OrderDto>> UpdateStatus(int id, [FromBody] UpdateOrderStatusRequest req)
     {
         // [Required] already guaranteed a value; a number outside the enum (e.g. 99) still gets through binding.
         OrderStatus status = req.Status!.Value;
@@ -93,6 +112,17 @@ public class OrdersController : ApiControllerBase
             ModelState.AddModelError(nameof(req.Status), "Unknown order status.");
             return FailValidation();
         }
+
+        var existing = _orders.GetById(id);
+        if (!existing.IsSuccess)
+            return Fail(existing.Error!);
+
+        var operation = status == OrderStatus.Cancelled
+            ? OrderOperations.Cancel
+            : OrderOperations.Update;
+        var authorization = await _authorization.AuthorizeAsync(User, existing.Value, operation);
+        if (!authorization.Succeeded)
+            return Forbid();
 
         var result = _orders.UpdateStatus(id, status);
         if (!result.IsSuccess)

@@ -1,4 +1,5 @@
 using AddisEats.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
@@ -6,6 +7,7 @@ namespace AddisEats.Api.Controllers;
 [ApiController]
 [Tags("Health")]
 [Route("api/v1/health")]
+[AllowAnonymous]
 public class HealthController : ControllerBase
 {
     private readonly IClock _clock;

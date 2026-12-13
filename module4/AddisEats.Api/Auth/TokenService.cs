@@ -21,6 +21,8 @@ public sealed class TokenService
             new Claim("name", user.FullName),
             new Claim("role", user.Role)
         };
+        if (user.IsVerified)
+            claims = [.. claims, new Claim("verified", "true")];
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

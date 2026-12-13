@@ -7,4 +7,5 @@ public sealed class User
     public string FullName { get; init; } = "";
     public string PasswordHash { get; set; } = "";
     public string Role { get; init; } = "";
+    public bool IsVerified { get; init; }
 }

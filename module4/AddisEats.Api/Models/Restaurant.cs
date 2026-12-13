@@ -8,6 +8,7 @@ public class Restaurant
     public decimal DeliveryFeeEtb { get; set; }
     public bool IsActive { get; set; } = true;
     public string OwnerPhone { get; set; } = "";
+    public int? OwnerUserId { get; set; }
     public decimal CommissionRate { get; set; }
 
     // Opening hours in Addis Ababa time. Open all day unless a restaurant says otherwise.

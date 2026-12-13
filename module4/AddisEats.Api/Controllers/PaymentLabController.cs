@@ -1,6 +1,7 @@
 using AddisEats.Api.Errors;
 using AddisEats.Api.Services;
 using AddisEats.Api.Validation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AddisEats.Api.Controllers;
@@ -8,6 +9,7 @@ namespace AddisEats.Api.Controllers;
 [ApiController]
 [Tags("Lab")]
 [Route("api/v1/lab/payment")]
+[Authorize]
 public class PaymentLabController : ApiControllerBase
 {
     private readonly IPaymentProvider _provider;
@@ -25,6 +27,7 @@ public class PaymentLabController : ApiControllerBase
     /// <summary>Lab: charges an amount with the configured provider.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(PaymentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status402PaymentRequired)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]

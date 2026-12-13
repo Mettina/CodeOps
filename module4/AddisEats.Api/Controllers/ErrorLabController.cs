@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
 namespace AddisEats.Api.Controllers;
 
@@ -6,10 +7,12 @@ namespace AddisEats.Api.Controllers;
 [ApiController]
 [Tags("Lab")]
 [Route("api/v1/lab/errors")]
+[Authorize]
 public class ErrorLabController : ControllerBase
 {
     /// <summary>Lab: crashes on purpose.</summary>
     [HttpGet("boom")]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Boom()
         => throw new InvalidOperationException("SECRET: Server=db01;Password=hunter2 must never be shown");

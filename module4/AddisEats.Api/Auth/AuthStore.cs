@@ -15,17 +15,27 @@ public sealed class AuthStore
     {
         var hasher = new PasswordHasher<User>();
         AddSeedUser("0911111111", "Almaz Bekele", "Customer", hasher);
-        AddSeedUser("0922222222", "Sami Tesfaye", "Restaurant", hasher);
+        AddSeedUser("0922222222", "Sami Tesfaye", "Restaurant", hasher, isVerified: true);
         AddSeedUser("0933333333", "Dawit Kebede", "Courier", hasher);
     }
 
-    private void AddSeedUser(string mobileNumber, string fullName, string role, PasswordHasher<User> hasher)
+    private void AddSeedUser(
+        string mobileNumber,
+        string fullName,
+        string role,
+        PasswordHasher<User> hasher,
+        bool isVerified = false)
     {
-        var user = AddUser(mobileNumber, fullName, "", role);
+        var user = AddUser(mobileNumber, fullName, "", role, isVerified);
         user.PasswordHash = hasher.HashPassword(user, "Addis123!");
     }
 
-    public User AddUser(string mobileNumber, string fullName, string passwordHash, string role)
+    public User AddUser(
+        string mobileNumber,
+        string fullName,
+        string passwordHash,
+        string role,
+        bool isVerified = false)
     {
         lock (_gate)
         {
@@ -35,7 +45,8 @@ public sealed class AuthStore
                 MobileNumber = mobileNumber,
                 FullName = fullName,
                 PasswordHash = passwordHash,
-                Role = role
+                Role = role,
+                IsVerified = isVerified
             };
             _users.Add(user);
             return user;
