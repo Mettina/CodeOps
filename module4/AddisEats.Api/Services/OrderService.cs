@@ -3,6 +3,7 @@ using AddisEats.Api.Data;
 using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
+using AddisEats.Api.Auth;
 
 namespace AddisEats.Api.Services;
 
@@ -18,16 +19,18 @@ public sealed class OrderService : IOrderService
     private readonly IRestaurantMenuService _menu;
     private readonly IClock _clock;
     private readonly ILogger<OrderService> _log;
+    private readonly AuthStore _users;
 
     public OrderService(OrderStore store, IRestaurantService restaurants,
                         IRestaurantMenuService menu, IClock clock,
-                        ILogger<OrderService> log)
+                        ILogger<OrderService> log, AuthStore users)
     {
         _store = store;
         _restaurants = restaurants;
         _menu = menu;
         _clock = clock;
         _log = log;
+        _users = users;
     }
 
     // Layer 4: business rules. Each one stops at the first failure.
@@ -123,4 +126,34 @@ public sealed class OrderService : IOrderService
         _log.LogInformation("Order {OrderId} status changed to {Status}", id, status);
         return Result<Order>.Ok(updated);
     }
+
+    public Result<Order> AssignCourier(int id, int courierUserId)
+    {
+        Order? order = _store.Find(id);
+        if (order is null)
+            return Result<Order>.Fail(ErrorCodes.OrderNotFound,
+                $"Order {id} does not exist.", StatusCodes.Status404NotFound);
+
+        if (order.Status is OrderStatus.Delivered or OrderStatus.Cancelled)
+            return Result<Order>.Fail(ErrorCodes.OrderAlreadyFinalized,
+                $"Order {id} is already {order.Status}.", StatusCodes.Status409Conflict);
+
+        if (order.CourierUserId is not null && order.CourierUserId != courierUserId)
+            return Result<Order>.Fail(ErrorCodes.CourierAlreadyAssigned,
+                "A courier is already assigned to this order.", StatusCodes.Status409Conflict);
+
+        User? courier = _users.FindById(courierUserId);
+        if (courier is null || courier.Role != "Courier")
+            return Result<Order>.Fail(ErrorCodes.CourierNotFound,
+                "Choose an existing courier.", StatusCodes.Status400BadRequest);
+
+        Order? assigned = _store.AssignCourier(id, courier.Id);
+        return assigned is null
+            ? Result<Order>.Fail(ErrorCodes.OrderNotFound,
+                $"Order {id} does not exist.", StatusCodes.Status404NotFound)
+            : Result<Order>.Ok(assigned);
+    }
+
+    public bool SetConfirmationPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous)
+        => _store.SetConfirmationPhoto(id, photo, out previous);
 }

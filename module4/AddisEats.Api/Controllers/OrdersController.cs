@@ -50,6 +50,38 @@ public class OrdersController : ApiControllerBase
         return result.Value!.ToDto();
     }
 
+    /// <summary>Assigns an existing courier to an order owned by the verified restaurant.</summary>
+    [HttpPut("{id:int}/courier")]
+    [Authorize(Policy = "VerifiedRestaurant")]
+    [EnableRateLimiting("orders")]
+    [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<OrderDto>> AssignCourier(
+        int id,
+        [FromBody] AssignCourierRequest request,
+        CancellationToken cancellationToken)
+    {
+        var existing = _orders.GetById(id);
+        if (!existing.IsSuccess)
+            return Fail(existing.Error!);
+
+        var authorization = await _authorization.AuthorizeAsync(
+            User, existing.Value, OrderOperations.Update);
+        if (!authorization.Succeeded)
+            return Forbid();
+
+        var result = _orders.AssignCourier(id, request.CourierUserId);
+        if (!result.IsSuccess)
+            return Fail(result.Error!);
+
+        return result.Value!.ToDto();
+    }
+
     // POST /api/v1/orders
     // The request carries no prices or totals: they are computed on the server from the menu.
     /// <summary>Places a new order for delivery. Prices and totals are computed on the server.</summary>

@@ -35,4 +35,7 @@ public sealed class RestaurantMenuService : IRestaurantMenuService
 
     public bool Remove(int id)
         => _db.RemoveMenuItem(id);
+
+    public bool SetPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous)
+        => _db.SetMenuItemPhoto(id, photo, out previous);
 }

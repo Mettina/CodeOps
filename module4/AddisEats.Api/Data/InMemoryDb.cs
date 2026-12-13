@@ -65,4 +65,21 @@ public sealed class InMemoryDb
             return true;
         }
     }
+
+    public bool SetMenuItemPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous)
+    {
+        lock (_menuGate)
+        {
+            var item = _menuItems.SingleOrDefault(menuItem => menuItem.Id == id);
+            if (item is null)
+            {
+                previous = null;
+                return false;
+            }
+
+            previous = item.Photo;
+            item.Photo = photo;
+            return true;
+        }
+    }
 }

@@ -31,6 +31,9 @@
 - Auth requests are limited to 5 per minute per IP and order requests to 10 per minute per authenticated subject.
 - 429 responses include `Retry-After: 60`.
 - JWT and admin secrets are stored outside source control through development user secrets or production environment variables.
+- Menu and delivery-confirmation photos are validated by size, extension, declared media type, and file signature.
+- Uploaded files use generated GUID names and are stored outside the project and web root in `../AddisEats.Api.Uploads/`, which is ignored by git.
+- Menu photos are public and cacheable; confirmation photos are only served after order authorization and use `Cache-Control: private, no-store`.
 
 ## Hostile request evidence
 

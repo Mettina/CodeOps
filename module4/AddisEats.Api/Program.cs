@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
+using AddisEats.Api.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -49,6 +50,27 @@ builder.Services.AddControllers(o => o.Filters.Add<AuditActionFilter>()).AddJson
 builder.Services.Configure<ApiBehaviorOptions>(o =>
     o.InvalidModelStateResponseFactory = ctx =>
     {
+        string requestPath = ctx.HttpContext.Request.Path.Value ?? "";
+        bool isPhotoUpload = requestPath.EndsWith("/photo", StringComparison.OrdinalIgnoreCase)
+            || requestPath.EndsWith("/confirmation-photo", StringComparison.OrdinalIgnoreCase);
+        bool requestBodyTooLarge = isPhotoUpload
+            && ctx.ModelState.Values
+                .SelectMany(value => value.Errors)
+                .Any(error =>
+                {
+                    string errorDetail = error.Exception?.ToString() ?? error.ErrorMessage;
+                    return errorDetail.Contains("Request body too large", StringComparison.OrdinalIgnoreCase);
+                });
+        if (requestBodyTooLarge)
+        {
+            return ApiProblems.Create(
+                StatusCodes.Status413PayloadTooLarge,
+                ErrorCodes.FileTooLarge,
+                "Payload Too Large",
+                "Maximum file size is 5 MB.",
+                ctx.HttpContext);
+        }
+
         // Field names only: the rejected values may be personal data.
         ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
             .CreateLogger("AddisEats.Api.Validation")
@@ -221,6 +243,8 @@ builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
           .WithHeaders("Authorization", "Content-Type")));
 builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
+builder.Services.AddScoped<IPhotoService, PhotoService>();
 var app = builder.Build();
 
 // DAY 59: the pipeline. Order is behaviour; the reason for each line is in README.md.
@@ -251,8 +275,8 @@ app.Map("/admin", admin =>
 });
 
 app.UseRouting();
+app.UseAuthentication();                            // authenticate before user-partitioned rate limits
 app.UseRateLimiter();
-app.UseAuthentication();                            // already in use by /api/v1/lab/secret
 app.UseAuthorization();
 app.MapControllers();
 

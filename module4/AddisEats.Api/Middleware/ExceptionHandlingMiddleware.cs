@@ -44,7 +44,13 @@ public sealed class ExceptionHandlingMiddleware
 			{
 				PaymentDeclinedException => (StatusCodes.Status402PaymentRequired, ErrorCodes.PaymentDeclined, "The payment was declined."),
 				UnauthorizedAccessException => (StatusCodes.Status403Forbidden, ErrorCodes.Forbidden, "You are not permitted to do this."),
-				Microsoft.AspNetCore.Http.BadHttpRequestException badRequest => (badRequest.StatusCode, "REQUEST_TOO_LARGE",
+				Microsoft.AspNetCore.Http.BadHttpRequestException badRequest => (
+					badRequest.StatusCode,
+					badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge && IsPhotoUpload(ctx)
+						? ErrorCodes.FileTooLarge
+						: badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
+							? "REQUEST_TOO_LARGE"
+							: "INVALID_REQUEST",
 					badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
 						? "The request body is too large."
 						: "The request is invalid."),
@@ -58,5 +64,12 @@ public sealed class ExceptionHandlingMiddleware
 			ctx.Response.StatusCode = status;
 			await ctx.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json");
 		}
+	}
+
+	private static bool IsPhotoUpload(HttpContext context)
+	{
+		string path = context.Request.Path.Value ?? "";
+		return path.EndsWith("/photo", StringComparison.OrdinalIgnoreCase)
+			|| path.EndsWith("/confirmation-photo", StringComparison.OrdinalIgnoreCase);
 	}
 }

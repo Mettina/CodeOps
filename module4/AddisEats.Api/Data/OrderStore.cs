@@ -48,4 +48,32 @@ public sealed class OrderStore
             return order;
         }
     }
+
+    public Order? AssignCourier(int id, int courierUserId)
+    {
+        lock (_lock)
+        {
+            Order? order = _orders.FirstOrDefault(o => o.Id == id);
+            if (order is null) return null;
+            order.CourierUserId = courierUserId;
+            return order;
+        }
+    }
+
+    public bool SetConfirmationPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous)
+    {
+        lock (_lock)
+        {
+            Order? order = _orders.FirstOrDefault(o => o.Id == id);
+            if (order is null)
+            {
+                previous = null;
+                return false;
+            }
+
+            previous = order.ConfirmationPhoto;
+            order.ConfirmationPhoto = photo;
+            return true;
+        }
+    }
 }

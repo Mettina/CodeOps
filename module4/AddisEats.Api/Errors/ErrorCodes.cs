@@ -15,4 +15,13 @@ public static class ErrorCodes
     public const string ApiKeyRequired = "API_KEY_REQUIRED";
     public const string Forbidden = "FORBIDDEN";
     public const string InternalError = "INTERNAL_ERROR";
+    public const string FileEmpty = "FILE_EMPTY";
+    public const string FileTooLarge = "FILE_TOO_LARGE";
+    public const string FileTypeNotAllowed = "FILE_TYPE_NOT_ALLOWED";
+    public const string FileContentTypeInvalid = "FILE_CONTENT_TYPE_INVALID";
+    public const string FileSignatureInvalid = "FILE_SIGNATURE_INVALID";
+    public const string MenuPhotoNotFound = "MENU_PHOTO_NOT_FOUND";
+    public const string OrderConfirmationNotFound = "ORDER_CONFIRMATION_NOT_FOUND";
+    public const string CourierNotFound = "COURIER_NOT_FOUND";
+    public const string CourierAlreadyAssigned = "COURIER_ALREADY_ASSIGNED";
 }

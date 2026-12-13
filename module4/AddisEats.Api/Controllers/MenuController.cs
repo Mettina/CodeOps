@@ -18,17 +18,20 @@ public class MenuController : ApiControllerBase
     private readonly IRestaurantMenuService _menu;
     private readonly IRestaurantService _restaurants;
     private readonly IAuthorizationService _authorization;
+    private readonly IPhotoService _photos;
     private readonly MenuOptions _menuOptions;
 
     public MenuController(
         IRestaurantMenuService menu,
         IRestaurantService restaurants,
         IAuthorizationService authorization,
+        IPhotoService photos,
         Microsoft.Extensions.Options.IOptions<MenuOptions> menuOptions)
     {
         _menu = menu;
         _restaurants = restaurants;
         _authorization = authorization;
+        _photos = photos;
         _menuOptions = menuOptions.Value;
     }
 
@@ -136,7 +139,7 @@ public class MenuController : ApiControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
         var item = _menu.Find(id);
         if (item is null)
@@ -151,6 +154,9 @@ public class MenuController : ApiControllerBase
             User, restaurant.Value, OrderOperations.ManageMenu);
         if (!authorization.Succeeded)
             return Forbid();
+
+        if (item.Photo is not null)
+            await _photos.DeleteAsync(item.Photo, cancellationToken);
 
         _menu.Remove(id);
         return NoContent();

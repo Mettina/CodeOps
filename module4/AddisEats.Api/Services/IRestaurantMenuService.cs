@@ -10,4 +10,5 @@ public interface IRestaurantMenuService
     RestaurantMenuItem Add(int restaurantId, string name, string category, decimal priceEtb);
     bool Update(int id, string name, string category, decimal priceEtb);
     bool Remove(int id);
+    bool SetPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous);
 }

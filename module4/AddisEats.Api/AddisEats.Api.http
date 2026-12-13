@@ -536,3 +536,83 @@ Content-Type: application/json
   "mobileNumber": "0911111111",
   "password": "wrong-password"
 }
+
+### ================= File upload capstone (Day 64) =================
+# Place a real PNG at test-uploads/valid-photo.png and a file larger than 5 MB at
+# test-uploads/oversized.jpg. test-uploads/ is ignored by git. The built API executable
+# is used as the renamed-executable fixture below.
+@photoOrderId = replace-with-live-order-id
+
+### Assign a courier to an order (restaurant owner; use a live order id)
+PUT {{api}}/orders/{{photoOrderId}}/courier
+Authorization: Bearer {{restaurantToken}}
+Content-Type: application/json
+
+{ "courierUserId": 3 }
+
+### Upload or replace a menu photo (verified restaurant owner)
+POST {{api}}/menu-items/1/photo
+Authorization: Bearer {{restaurantToken}}
+Content-Type: multipart/form-data; boundary=AddisEatsUploadBoundary
+
+--AddisEatsUploadBoundary
+Content-Disposition: form-data; name="file"; filename="valid-photo.png"
+Content-Type: image/png
+
+< .\test-uploads\valid-photo.png
+--AddisEatsUploadBoundary--
+
+### Read the public menu photo (no token required; Cache-Control: public, max-age=604800)
+GET {{api}}/menu-items/1/photo
+
+### Reject an unsupported extension (400 FILE_TYPE_NOT_ALLOWED)
+POST {{api}}/menu-items/1/photo
+Authorization: Bearer {{restaurantToken}}
+Content-Type: multipart/form-data; boundary=AddisEatsUploadBoundary
+
+--AddisEatsUploadBoundary
+Content-Disposition: form-data; name="file"; filename="unsupported.txt"
+Content-Type: text/plain
+
+< .\test-uploads\valid-photo.png
+--AddisEatsUploadBoundary--
+
+### Reject a renamed executable (400 FILE_SIGNATURE_INVALID)
+POST {{api}}/menu-items/1/photo
+Authorization: Bearer {{restaurantToken}}
+Content-Type: multipart/form-data; boundary=AddisEatsUploadBoundary
+
+--AddisEatsUploadBoundary
+Content-Disposition: form-data; name="file"; filename="renamed.jpg"
+Content-Type: image/jpeg
+
+< .\bin\Debug\net9.0\AddisEats.Api.exe
+--AddisEatsUploadBoundary--
+
+### Reject an upload larger than 5 MB (413 FILE_TOO_LARGE)
+POST {{api}}/menu-items/1/photo
+Authorization: Bearer {{restaurantToken}}
+Content-Type: multipart/form-data; boundary=AddisEatsUploadBoundary
+
+--AddisEatsUploadBoundary
+Content-Disposition: form-data; name="file"; filename="oversized.jpg"
+Content-Type: image/jpeg
+
+< .\test-uploads\oversized.jpg
+--AddisEatsUploadBoundary--
+
+### Upload a private confirmation photo (assigned courier; use a live order id)
+POST {{api}}/orders/{{photoOrderId}}/confirmation-photo
+Authorization: Bearer {{courierToken}}
+Content-Type: multipart/form-data; boundary=AddisEatsUploadBoundary
+
+--AddisEatsUploadBoundary
+Content-Disposition: form-data; name="file"; filename="confirmation.png"
+Content-Type: image/png
+
+< .\test-uploads\valid-photo.png
+--AddisEatsUploadBoundary--
+
+### Read a private confirmation photo (customer/restaurant/courier allowed by order authorization)
+GET {{api}}/orders/{{photoOrderId}}/confirmation-photo
+Authorization: Bearer {{accessToken}}

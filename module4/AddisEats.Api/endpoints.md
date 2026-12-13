@@ -25,6 +25,11 @@
 | 14 | POST | `/api/v1/auth/register` | Register a new user account. | 201 Created | 409 Conflict |
 | 15 | POST | `/api/v1/auth/login` | Authenticate a user and generate an access token. | 200 OK | 401 Unauthorized |
 | 16 | POST | `/api/v1/auth/logout` | Log out the authenticated user and invalidate the session or token. | 204 No Content | 401 Unauthorized |
+| 17 | POST | `/api/v1/menu-items/{id}/photo` | Upload or replace a menu photo owned by the verified restaurant. | 201 Created | 400/403/404/413 |
+| 18 | GET | `/api/v1/menu-items/{id}/photo` | Retrieve a public menu photo. | 200 OK | 404 Not Found |
+| 19 | PUT | `/api/v1/orders/{id}/courier` | Assign a courier to an order owned by the verified restaurant. | 200 OK | 400/403/404/409 |
+| 20 | POST | `/api/v1/orders/{id}/confirmation-photo` | Upload or replace an assigned courier's private delivery confirmation. | 201 Created | 400/403/404/413 |
+| 21 | GET | `/api/v1/orders/{id}/confirmation-photo` | Retrieve a confirmation photo after order authorization. | 200 OK | 401/403/404 |
 
 ## API Design Notes
 
