@@ -16,10 +16,6 @@ public sealed class RegisterRequest
     [Required]
     [StringLength(100, MinimumLength = 8)]
     public string Password { get; init; } = "";
-
-    [Required]
-    [RegularExpression("Customer|Restaurant|Courier")]
-    public string Role { get; init; } = "Customer";
 }
 
 public sealed class LoginRequest

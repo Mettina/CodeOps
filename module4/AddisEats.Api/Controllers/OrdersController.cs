@@ -5,6 +5,7 @@ using AddisEats.Api.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AddisEats.Api.Controllers;
 
@@ -70,6 +71,7 @@ public class OrdersController : ApiControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     [Authorize(Roles = "Customer")]
+    [EnableRateLimiting("orders")]
     public ActionResult<OrderDto> Create([FromBody] CreateOrderRequest req)
     {
         var customerId = OrderReadHandler.GetUserId(User);
@@ -103,6 +105,7 @@ public class OrdersController : ApiControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status415UnsupportedMediaType)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+    [EnableRateLimiting("orders")]
     public async Task<ActionResult<OrderDto>> UpdateStatus(int id, [FromBody] UpdateOrderStatusRequest req)
     {
         // [Required] already guaranteed a value; a number outside the enum (e.g. 99) still gets through binding.

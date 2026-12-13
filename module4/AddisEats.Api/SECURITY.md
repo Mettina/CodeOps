@@ -1,0 +1,43 @@
+# Addis Eats Security Pass
+
+## Threat-model answers
+
+1. **Anonymous access:** Public endpoints are limited to health, public restaurant/menu reads, authentication, and payment/restaurant/ambiguity lab routes. Mutation and order endpoints require authentication; lab endpoints are development exercises and must not be exposed in production.
+2. **Wrong token:** Customer, restaurant, and courier tokens are constrained by role policies and resource authorization handlers. A restaurant or courier cannot perform another role's operations and receives 403, while missing or invalid authentication receives 401.
+3. **Changed object id:** Order resource handlers verify ownership and assignment before reads or updates. Cross-customer and other-restaurant operations are denied with 403.
+4. **Extra fields:** Request DTOs are allow-lists. Registration no longer accepts or honors role, order bodies cannot set customer id or total, and menu DTOs do not bind ownership or money fields beyond server-owned calculations.
+5. **Excessive input:** Request bodies are limited to 2 MB, order item collections are capped at 20, area filter lists at 10, quantities at 50, and query page sizes at 100.
+6. **Error disclosure:** Responses use ProblemDetails and trace ids. Stack traces, exception messages, table names, and personal values are omitted from responses and validation logs only expose field names.
+
+## OWASP API Security Top 10 (2023) assessment
+
+1. Broken object level authorization: exposed if a resource handler is missed; all owned order and menu resources are checked.
+2. Broken authentication: mitigated by hashed passwords, signed short-lived tokens, refresh rotation, and no-user-enumeration login messages.
+3. Broken object property level authorization: mitigated by DTO allow-lists and response DTOs.
+4. Unrestricted resource consumption: request body, collection, page, and per-endpoint rate limits are in place.
+5. Broken function level authorization: mitigated by role policies and FallbackPolicy.
+6. Unrestricted access to business flows: order creation is authenticated and rate limited; production business automation should use further replay and idempotency controls.
+7. Server-side request forgery: no caller-selected server fetches are implemented.
+8. Security misconfiguration: development-only Swagger, named CORS origins, HSTS, HTTPS, security headers, and Server-header suppression are configured.
+9. Improper inventory management: only the /api/v1 routes are in the current application; old or experimental lab routes require production removal.
+10. Unsafe consumption of third-party APIs: payment responses are provider interfaces, and this in-memory exercise does not accept unverified third-party payment credentials.
+
+## Defensive configuration
+
+- CORS reads named origins from configuration and differs in development and production.
+- HSTS is enabled outside development.
+- Kestrel rejects request bodies larger than 2 MB and suppresses the Server header.
+- Security headers are `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Content-Security-Policy: default-src 'none'`.
+- Auth requests are limited to 5 per minute per IP and order requests to 10 per minute per authenticated subject.
+- 429 responses include `Retry-After: 60`.
+- JWT and admin secrets are stored outside source control through development user secrets or production environment variables.
+
+## Hostile request evidence
+
+Use the requests in `AddisEats.Api.http` under Security exercises:
+
+- Registration with `role: "Restaurant"` creates only a Customer.
+- Order creation with `customerId` or `totalEtb` ignores both fields and calculates totals server-side.
+- Cross-customer and wrong-role requests remain denied.
+- An over-2-MB body is rejected with 413.
+- The sixth auth attempt in one minute is rejected with 429 and Retry-After.

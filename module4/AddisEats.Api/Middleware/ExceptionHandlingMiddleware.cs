@@ -44,6 +44,10 @@ public sealed class ExceptionHandlingMiddleware
 			{
 				PaymentDeclinedException => (StatusCodes.Status402PaymentRequired, ErrorCodes.PaymentDeclined, "The payment was declined."),
 				UnauthorizedAccessException => (StatusCodes.Status403Forbidden, ErrorCodes.Forbidden, "You are not permitted to do this."),
+				Microsoft.AspNetCore.Http.BadHttpRequestException badRequest => (badRequest.StatusCode, "REQUEST_TOO_LARGE",
+					badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
+						? "The request body is too large."
+						: "The request is invalid."),
 				_ => (StatusCodes.Status500InternalServerError, ErrorCodes.InternalError, "An unexpected error occurred.")
 			};
 

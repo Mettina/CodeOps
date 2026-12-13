@@ -45,8 +45,7 @@ Content-Type: application/json
 {
   "fullName": "Second Customer",
   "mobileNumber": "0944444444",
-  "password": "Addis123!",
-  "role": "Customer"
+  "password": "Addis123!"
 }
 
 ### Login the second customer and copy its access token
@@ -482,3 +481,58 @@ GET {{api}}/health
 ### Ambiguity lab
 GET {{api}}/lab/ambiguous/5
 Authorization: Bearer {{accessToken}}
+
+### ================= Security exercises =================
+
+### Register rejects privilege escalation by ignoring role
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Hostile Registration",
+  "mobileNumber": "0955555555",
+  "password": "Addis123!",
+  "role": "Restaurant"
+}
+
+### Create order ignores client total and customer id
+POST {{api}}/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911234567",
+  "customerId": 9999,
+  "totalEtb": 1,
+  "items": [ { "menuItemId": 1, "qty": 1 } ]
+}
+
+### Preflight for an authenticated JSON request
+OPTIONS {{api}}/orders
+Origin: http://localhost:5173
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization,content-type
+
+### Reject an oversized request body (expected 413)
+POST {{api}}/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911234567",
+  "items": [ { "menuItemId": 1, "qty": 1 } ],
+  "padding": "REPLACE_WITH_MORE_THAN_TWO_MEGABYTES"
+}
+
+### Auth rate limit: repeat login 6 times within one minute
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "mobileNumber": "0911111111",
+  "password": "wrong-password"
+}

@@ -17,8 +17,17 @@ using AddisEats.Api.Auth;
 using AddisEats.Api.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 2 * 1024 * 1024;
+});
 
 // MINI-PROJECT: menu API
 builder.Services.Configure<MenuOptions>(builder.Configuration.GetSection(MenuOptions.SectionName));
@@ -73,6 +82,29 @@ builder.Services.AddSwaggerGen(o =>
         Description = "Ordering and delivery for restaurants in Addis Ababa.\n\n" +
                       "Errors are ProblemDetails. Switch on the `code` field, not on the message."
     });
+    o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter the access token returned by /api/v1/auth/login."
+    });
+    o.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
     var xml = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
     o.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, xml));
 });
@@ -93,6 +125,44 @@ builder.Services.AddScoped<IPaymentProvider, TeleBirrProvider>();
 
 // EXERCISE 6
 builder.Services.Configure<DeliveryOptions>(builder.Configuration.GetSection(DeliveryOptions.SectionName));
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("orders", context =>
+    {
+        var subject = context.User.FindFirst("sub")?.Value;
+        var partition = !string.IsNullOrEmpty(subject)
+            ? $"user:{subject}"
+            : $"ip:{context.Connection.RemoteIpAddress}";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partition,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.OnRejected = (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return ValueTask.CompletedTask;
+    };
+});
 
 // EXERCISE 7
 builder.Services.AddScoped<IReceiptFormatter, ReceiptFormatter>();
@@ -141,11 +211,14 @@ builder.Services.AddSingleton<IAuthorizationHandler, RestaurantMenuHandler>();
 builder.Services.AddSingleton<InMemoryDb>();
 builder.Services.AddScoped<IRestaurantService, RestaurantService>();
 builder.Services.AddScoped<IRestaurantMenuService, RestaurantMenuService>();
-// DAY 55: CORS 
+// CORS origins are environment-specific and come from configuration.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? Array.Empty<string>();
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
-    policy.WithOrigins("http://localhost:3000", "http://localhost:5173")
-          .AllowAnyHeader()
-          .AllowAnyMethod()));
+    policy.WithOrigins(allowedOrigins)
+          .AllowCredentials()
+          .WithMethods("GET", "POST", "PATCH", "DELETE", "PUT")
+          .WithHeaders("Authorization", "Content-Type")));
 builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 var app = builder.Build();
@@ -155,6 +228,7 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();   // outermost
 app.UseMiddleware<CorrelationIdMiddleware>();       // id before any logging
 app.UseMiddleware<RequestTimingMiddleware>();       // measures everything below
 app.UseStatusCodePages();                           // body for empty 404/405/415
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -163,6 +237,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 app.UseCors("frontend");
 
 // /admin is its own branch: it never reaches routing or the controllers.
@@ -173,7 +251,7 @@ app.Map("/admin", admin =>
 });
 
 app.UseRouting();
-// app.UseRateLimiter();                            // Day 63
+app.UseRateLimiter();
 app.UseAuthentication();                            // already in use by /api/v1/lab/secret
 app.UseAuthorization();
 app.MapControllers();

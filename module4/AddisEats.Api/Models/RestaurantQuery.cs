@@ -9,6 +9,7 @@ public class RestaurantQuery
     public string? Area { get; set; }
     /// <summary>Several areas; repeat the key.</summary>
     /// <example>["Bole", "Piassa"]</example>
+    [MaxLength(10, ErrorMessage = "At most 10 areas may be supplied.")]
     public List<string> Areas { get; set; } = new();
     /// <summary>Highest delivery fee in ETB.</summary>
     /// <example>80</example>
