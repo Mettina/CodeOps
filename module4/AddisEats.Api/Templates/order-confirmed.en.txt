@@ -1,0 +1,7 @@
+Dear {{CustomerName}},
+Your order {{OrderReference}} from {{RestaurantName}} is confirmed.
+Reference: {{OrderReference}}
+Area: {{Area}}
+Total: {{TotalEtb}}
+Time: {{LocalTime}}
+Thank you for using Addis Eats.

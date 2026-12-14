@@ -9,7 +9,8 @@ public sealed class OrderStore
     private int _nextId = 91;
 
     public Order Add(int restaurantId, int customerId, string area, string phone, IReadOnlyList<OrderLine> items,
-                     decimal subtotalEtb, decimal deliveryFeeEtb, DateTime? scheduledFor)
+                     decimal subtotalEtb, decimal deliveryFeeEtb, DateTime? scheduledFor,
+                     DateTime placedOnUtc)
     {
         lock (_lock)
         {
@@ -23,7 +24,8 @@ public sealed class OrderStore
                 Items = items,
                 SubtotalEtb = subtotalEtb,
                 DeliveryFeeEtb = deliveryFeeEtb,
-                ScheduledFor = scheduledFor
+                ScheduledFor = scheduledFor,
+                PlacedOnUtc = placedOnUtc
             };
             _orders.Add(order);
             return order;

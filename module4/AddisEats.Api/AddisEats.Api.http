@@ -616,3 +616,67 @@ Content-Type: image/png
 ### Read a private confirmation photo (customer/restaurant/courier allowed by order authorization)
 GET {{api}}/orders/{{photoOrderId}}/confirmation-photo
 Authorization: Bearer {{accessToken}}
+
+### ================= Notifications capstone (Day 65) =================
+# The API uses example.com seed addresses and writes .eml/.sms files to ignored outbox/.
+# Send each request separately. Place an order first and use its returned id below.
+@notificationOrderId = replace-with-new-order-id
+
+### Read your notification preferences (default enabled)
+GET {{api}}/notifications/preferences
+Authorization: Bearer {{accessToken}}
+
+### Disable courier-assignment SMS for this customer
+PUT {{api}}/notifications/preferences/CourierAssigned
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "email": true, "sms": false }
+
+### Create order (expect 201; background worker writes customer email+SMS and restaurant email)
+# @name notificationOrder
+POST {{api}}/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "restaurantId": 1,
+  "area": "Bole",
+  "phone": "0911111111",
+  "items": [ { "menuItemId": 1, "qty": 1 } ]
+}
+
+### Assign courier (expect 200; customer preference suppresses their SMS; courier receives SMS)
+PUT {{api}}/orders/{{notificationOrderId}}/courier
+Authorization: Bearer {{restaurantToken}}
+Content-Type: application/json
+
+{ "courierUserId": 3 }
+
+### Order accepted (Preparing) — background worker sends customer SMS
+PATCH {{api}}/orders/{{notificationOrderId}}/status
+Authorization: Bearer {{restaurantToken}}
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### Out for delivery — background worker sends customer SMS
+PATCH {{api}}/orders/{{notificationOrderId}}/status
+Authorization: Bearer {{restaurantToken}}
+Content-Type: application/json
+
+{ "status": "OutForDelivery" }
+
+### Cancel order — customer and restaurant receive email; assigned courier receives SMS
+PATCH {{api}}/orders/{{notificationOrderId}}/status
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "status": "Cancelled" }
+
+### Re-enable courier-assignment notifications
+PUT {{api}}/notifications/preferences/CourierAssigned
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "email": true, "sms": true }

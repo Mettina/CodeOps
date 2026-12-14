@@ -4,6 +4,7 @@ using AddisEats.Api.Errors;
 using AddisEats.Api.Models;
 using AddisEats.Api.Models.Dtos;
 using AddisEats.Api.Auth;
+using AddisEats.Api.Events;
 
 namespace AddisEats.Api.Services;
 
@@ -20,10 +21,14 @@ public sealed class OrderService : IOrderService
     private readonly IClock _clock;
     private readonly ILogger<OrderService> _log;
     private readonly AuthStore _users;
+    private readonly IOrderEventBus _events;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
     public OrderService(OrderStore store, IRestaurantService restaurants,
                         IRestaurantMenuService menu, IClock clock,
-                        ILogger<OrderService> log, AuthStore users)
+                        ILogger<OrderService> log, AuthStore users,
+                        IOrderEventBus events,
+                        IHttpContextAccessor httpContextAccessor)
     {
         _store = store;
         _restaurants = restaurants;
@@ -31,6 +36,8 @@ public sealed class OrderService : IOrderService
         _clock = clock;
         _log = log;
         _users = users;
+        _events = events;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     // Layer 4: business rules. Each one stops at the first failure.
@@ -82,10 +89,15 @@ public sealed class OrderService : IOrderService
         }
 
         Order order = _store.Add(restaurant.Id, customerId, request.Area, request.Phone, lines,
-                                 subtotal, restaurant.DeliveryFeeEtb, request.ScheduledFor);
+                                 subtotal, restaurant.DeliveryFeeEtb, request.ScheduledFor,
+                                 _clock.UtcNow);
         _log.LogDebug("Order {OrderId} delivery fee {DeliveryFeeEtb} ETB", order.Id, restaurant.DeliveryFeeEtb);
         _log.LogInformation("Order {OrderId} placed for restaurant {RestaurantId}, subtotal {SubtotalEtb} ETB",
             order.Id, restaurant.Id, subtotal);
+
+        _events.Raise(new OrderPlaced(
+            order.Id,
+            _httpContextAccessor.HttpContext?.TraceIdentifier ?? ""));
         return Result<Order>.Ok(order);
     }
 
@@ -124,6 +136,30 @@ public sealed class OrderService : IOrderService
 
         Order updated = _store.SetStatus(id, status)!;
         _log.LogInformation("Order {OrderId} status changed to {Status}", id, status);
+        string correlationId = _httpContextAccessor.HttpContext?.TraceIdentifier ?? "";
+        if (status == OrderStatus.Cancelled)
+        {
+            _events.Raise(new OrderCancelled(
+                existing.Id,
+                correlationId));
+        }
+        else
+        {
+            string? kind = status switch
+            {
+                OrderStatus.Preparing => "OrderAccepted",
+                OrderStatus.OutForDelivery => "OutForDelivery",
+                _ => null
+            };
+            if (kind is not null)
+            {
+                _events.Raise(new OrderStatusChanged(
+                    existing.Id,
+                    kind,
+                    status.ToString(),
+                    correlationId));
+            }
+        }
         return Result<Order>.Ok(updated);
     }
 
@@ -148,10 +184,14 @@ public sealed class OrderService : IOrderService
                 "Choose an existing courier.", StatusCodes.Status400BadRequest);
 
         Order? assigned = _store.AssignCourier(id, courier.Id);
-        return assigned is null
-            ? Result<Order>.Fail(ErrorCodes.OrderNotFound,
-                $"Order {id} does not exist.", StatusCodes.Status404NotFound)
-            : Result<Order>.Ok(assigned);
+        if (assigned is null)
+            return Result<Order>.Fail(ErrorCodes.OrderNotFound,
+                $"Order {id} does not exist.", StatusCodes.Status404NotFound);
+
+        _events.Raise(new CourierAssigned(
+            assigned.Id,
+            _httpContextAccessor.HttpContext?.TraceIdentifier ?? ""));
+        return Result<Order>.Ok(assigned);
     }
 
     public bool SetConfirmationPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous)

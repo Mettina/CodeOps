@@ -14,25 +14,27 @@ public sealed class AuthStore
     public AuthStore()
     {
         var hasher = new PasswordHasher<User>();
-        AddSeedUser("0911111111", "Almaz Bekele", "Customer", hasher);
-        AddSeedUser("0922222222", "Sami Tesfaye", "Restaurant", hasher, isVerified: true);
-        AddSeedUser("0933333333", "Dawit Kebede", "Courier", hasher);
+        AddSeedUser("0911111111", "Almaz Bekele", "almaz@example.com", "Customer", hasher);
+        AddSeedUser("0922222222", "Sami Tesfaye", "sami@example.com", "Restaurant", hasher, isVerified: true);
+        AddSeedUser("0933333333", "Dawit Kebede", "dawit@example.com", "Courier", hasher);
     }
 
     private void AddSeedUser(
         string mobileNumber,
         string fullName,
+        string email,
         string role,
         PasswordHasher<User> hasher,
         bool isVerified = false)
     {
-        var user = AddUser(mobileNumber, fullName, "", role, isVerified);
+        var user = AddUser(mobileNumber, fullName, email, "", role, isVerified);
         user.PasswordHash = hasher.HashPassword(user, "Addis123!");
     }
 
     public User AddUser(
         string mobileNumber,
         string fullName,
+        string email,
         string passwordHash,
         string role,
         bool isVerified = false)
@@ -44,6 +46,7 @@ public sealed class AuthStore
                 Id = _nextUserId++,
                 MobileNumber = mobileNumber,
                 FullName = fullName,
+                Email = email,
                 PasswordHash = passwordHash,
                 Role = role,
                 IsVerified = isVerified
@@ -52,6 +55,14 @@ public sealed class AuthStore
             return user;
         }
     }
+
+    public User AddUser(
+        string mobileNumber,
+        string fullName,
+        string passwordHash,
+        string role,
+        bool isVerified = false)
+        => AddUser(mobileNumber, fullName, $"{mobileNumber}@example.com", passwordHash, role, isVerified);
 
     public User? FindByMobile(string mobileNumber)
     {

@@ -242,6 +242,34 @@ An attribute sees only the one value it is placed on, so it cannot read a siblin
 
 `Record-Errors.ps1` produces every catalogue code from a real request and writes the full response bodies to `docs/error-responses.md`.
 
+## Notifications (Day 65)
+
+Placing an order raises `OrderPlaced`; `OrderService` does not depend on email or SMS.
+A hosted worker reads the event and dispatches independent notification channels.
+
+| Event raised by the API | Customer | Restaurant | Courier |
+|---|---|---|---|
+| Order placed | Email + SMS | Email | — |
+| Order accepted (`Preparing`) | SMS | — | — |
+| Courier assigned | SMS | — | SMS |
+| Out for delivery | SMS | — | — |
+| Order cancelled | Email | Email | SMS if assigned |
+
+- `IEmailSender` has a file-based `FileEmailSender` for safe development output.
+- `IEmailTemplateRenderer` produces matching HTML and plain-text order-confirmed bodies.
+- `INotificationChannel` provides an email channel and an SMS channel. The order-placed, accepted, courier-assigned, out-for-delivery, and cancelled events are handled independently.
+- User-controlled values are HTML-encoded before HTML substitution and subject/control characters are stripped.
+- Amounts use `N2` and ETB; placed times are converted to `Africa/Addis_Ababa`.
+- Transient sends retry at 1, 2, 4, and 8 seconds with a five-attempt cap; non-retryable 4xx responses go directly to the dead-letter table.
+- Idempotency keys are hashed into deterministic output filenames, so retrying or replaying an event does not create a second development message.
+- Development output and the JSON-lines dead-letter table are written to `outbox/`, which is gitignored. Seed addresses use `example.com`.
+- `GET /api/v1/notifications/preferences` reads preferences; `PUT /api/v1/notifications/preferences/CourierAssigned` updates them. The current courier-assignment event uses SMS. Order receipts, status changes, and cancellations remain mandatory.
+- `AddisEats.Api.Tests` covers HTML escaping, Addis/ETB formatting, transient timeout retry, the five-attempt ceiling, persisted dead letters, preference enforcement, and stable idempotent output.
+- The implemented order-confirmed SMS sample is 65 ASCII characters (one GSM-7 segment); Amharic typically uses UCS-2 and its single-segment limit is 70 characters.
+- Day 65 exercises covered: the event matrix; both-body email messages and file sender; external HTML/text templates; HTML escaping; Addis/ETB formatting; timeout retries/idempotency; event-driven order notifications; and SMS segment length.
+
+See `docs/notification-matrix.md` for the detailed matrix and SMS segment-length note.
+
 ## Design
 
 ```

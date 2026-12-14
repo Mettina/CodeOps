@@ -13,6 +13,7 @@ public class Order
     public decimal SubtotalEtb { get; init; }
     public decimal DeliveryFeeEtb { get; init; }
     public decimal TotalEtb => SubtotalEtb + DeliveryFeeEtb;
+    public DateTime PlacedOnUtc { get; init; } = DateTime.UtcNow;
     public DateTime? ScheduledFor { get; init; }
     public OrderStatus Status { get; set; } = OrderStatus.Placed;
 }

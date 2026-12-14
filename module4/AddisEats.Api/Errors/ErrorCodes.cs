@@ -24,4 +24,5 @@ public static class ErrorCodes
     public const string OrderConfirmationNotFound = "ORDER_CONFIRMATION_NOT_FOUND";
     public const string CourierNotFound = "COURIER_NOT_FOUND";
     public const string CourierAlreadyAssigned = "COURIER_ALREADY_ASSIGNED";
+    public const string NotificationPreferenceNotConfigurable = "NOTIFICATION_PREFERENCE_NOT_CONFIGURABLE";
 }

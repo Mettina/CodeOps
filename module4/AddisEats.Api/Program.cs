@@ -21,6 +21,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using AddisEats.Api.Storage;
+using AddisEats.Api.Events;
+using AddisEats.Api.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -243,8 +245,20 @@ builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
           .WithHeaders("Authorization", "Content-Type")));
 builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IPhotoService, PhotoService>();
+builder.Services.AddSingleton<OrderEventBus>();
+builder.Services.AddSingleton<IOrderEventBus>(sp => sp.GetRequiredService<OrderEventBus>());
+builder.Services.AddScoped<IEmailSender, FileEmailSender>();
+builder.Services.AddScoped<IEmailTemplateRenderer, TemplateEmailRenderer>();
+builder.Services.AddScoped<INotificationChannel, EmailChannel>();
+builder.Services.AddScoped<INotificationChannel, SmsChannel>();
+builder.Services.AddSingleton<NotificationDeadLetterStore>();
+builder.Services.AddSingleton<NotificationPreferenceStore>();
+builder.Services.AddSingleton<NotificationDispatcher>();
+builder.Services.AddScoped<OrderNotificationEventHandler>();
+builder.Services.AddHostedService<NotificationWorker>();
 var app = builder.Build();
 
 // DAY 59: the pipeline. Order is behaviour; the reason for each line is in README.md.

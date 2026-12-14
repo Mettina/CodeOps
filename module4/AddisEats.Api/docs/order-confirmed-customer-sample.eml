@@ -1,0 +1,27 @@
+To: customer@example.com
+From: Addis Eats <notifications@example.com>
+Subject: Your Addis Eats order is confirmed
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="addis-eats-boundary"
+
+--addis-eats-boundary
+Content-Type: text/plain; charset=utf-8
+
+Dear Example Customer,
+Your order AE-2026-0091 from Abay Grill is confirmed.
+Reference: AE-2026-0091
+Area: Bole
+Total: 510.00 ETB
+Time: 19:40, 13 December 2026
+Thank you for using Addis Eats.
+
+--addis-eats-boundary
+Content-Type: text/html; charset=utf-8
+
+<html><body>
+<p>Dear Example Customer,</p>
+<p>Your order <strong>AE-2026-0091</strong> from Abay Grill is confirmed.</p>
+<p>Reference: AE-2026-0091<br>Area: Bole<br>Total: 510.00 ETB<br>Time: 19:40, 13 December 2026</p>
+<p>Thank you for using Addis Eats.</p>
+</body></html>
+--addis-eats-boundary--

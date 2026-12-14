@@ -1,0 +1,16 @@
+To: customer@example.com
+From: Addis Eats <notifications@example.com>
+Subject: An Addis Eats order update
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="addis-eats-boundary"
+
+--addis-eats-boundary
+Content-Type: text/plain; charset=utf-8
+
+Your Addis Eats order AE-2026-0091 has been cancelled.
+
+--addis-eats-boundary
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Your Addis Eats order AE-2026-0091 has been cancelled.</p></body></html>
+--addis-eats-boundary--
