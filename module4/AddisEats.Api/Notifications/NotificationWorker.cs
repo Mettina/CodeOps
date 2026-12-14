@@ -1,4 +1,6 @@
 using AddisEats.Api.Events;
+using AddisEats.Api.Ai;
+using AddisEats.Api.Data;
 
 namespace AddisEats.Api.Notifications;
 
@@ -8,17 +10,20 @@ public sealed class NotificationWorker : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<NotificationWorker> _log;
     private readonly NotificationDeadLetterStore _deadLetters;
+    private readonly ComplaintStore _complaints;
 
     public NotificationWorker(
         OrderEventBus events,
         IServiceScopeFactory scopeFactory,
         ILogger<NotificationWorker> log,
-        NotificationDeadLetterStore deadLetters)
+        NotificationDeadLetterStore deadLetters,
+        ComplaintStore complaints)
     {
         _events = events;
         _scopeFactory = scopeFactory;
         _log = log;
         _deadLetters = deadLetters;
+        _complaints = complaints;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -28,9 +33,18 @@ public sealed class NotificationWorker : BackgroundService
             try
             {
                 using IServiceScope scope = _scopeFactory.CreateScope();
-                OrderNotificationEventHandler handler =
-                    scope.ServiceProvider.GetRequiredService<OrderNotificationEventHandler>();
-                await handler.HandleAsync(notificationEvent, stoppingToken);
+                if (notificationEvent is ComplaintRaised complaintRaised)
+                {
+                    ComplaintClassificationHandler handler =
+                        scope.ServiceProvider.GetRequiredService<ComplaintClassificationHandler>();
+                    await handler.HandleAsync(complaintRaised, stoppingToken);
+                }
+                else
+                {
+                    OrderNotificationEventHandler handler =
+                        scope.ServiceProvider.GetRequiredService<OrderNotificationEventHandler>();
+                    await handler.HandleAsync(notificationEvent, stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -38,6 +52,17 @@ public sealed class NotificationWorker : BackgroundService
             }
             catch (Exception ex)
             {
+                if (notificationEvent is ComplaintRaised complaintRaised)
+                {
+                    _complaints.SetFallback(complaintRaised.ComplaintId);
+                    _log.LogError(
+                        "Complaint classification failed for complaint {ComplaintId}, correlation {CorrelationId}: {ErrorType}",
+                        complaintRaised.ComplaintId,
+                        complaintRaised.CorrelationId,
+                        ex.GetType().Name);
+                    continue;
+                }
+
                 _deadLetters.Add(new NotificationDeadLetter(
                     "handler",
                     notificationEvent.GetType().Name,

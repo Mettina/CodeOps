@@ -680,3 +680,30 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 { "email": true, "sms": true }
+
+### ================= Complaint classification (Day 67) =================
+# Create an order first and use its returned id. Classification is asynchronous.
+@complaintOrderId = replace-with-customer-order-id
+
+### Submit an order complaint (expect 201 immediately; response Location can be polled)
+POST {{api}}/orders/{{complaintOrderId}}/complaints
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "text": "My delivery arrived late and the food was cold. Call 0911234567." }
+
+### Poll classification status (expect Pending, Classified, or Fallback; no complaint text)
+@complaintId = replace-with-complaint-id-from-201
+GET {{api}}/orders/{{complaintOrderId}}/complaints/{{complaintId}}
+Authorization: Bearer {{accessToken}}
+
+### Cross-customer complaint access is forbidden (expect 403)
+GET {{api}}/orders/{{complaintOrderId}}/complaints/{{complaintId}}
+Authorization: Bearer {{secondCustomerToken}}
+
+### Invalid complaint text is rejected (expect 400)
+POST {{api}}/orders/{{complaintOrderId}}/complaints
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "text": "" }

@@ -46,6 +46,33 @@ dotnet run --launch-profile https
 Swagger UI: **https://localhost:7129/swagger**
 If the browser warns about the certificate, run `dotnet dev-certs https --trust` once.
 
+## Complaint classification (Day 67)
+
+Customers can submit a complaint against their own order with
+`POST /api/v1/orders/{orderId}/complaints`. The API stores it and returns `201 Created`
+before the background worker attempts classification. Poll the returned `Location`
+(`GET /api/v1/orders/{orderId}/complaints/{complaintId}`) for `Pending`, `Classified`,
+or `Fallback`. The response never includes the submitted text. Only the owning customer
+can create or read the complaint.
+
+Categories are `Late`, `MissingItem`, `FoodQuality`, `Payment`, `Courier`, and `Other`.
+If AI is disabled or classification fails, the complaint stays stored and is marked
+`Other` / `Fallback`. AI is disabled by default. To enable Gemini locally, store the
+key in .NET user-secrets (never in `appsettings.json` or source control):
+
+```powershell
+dotnet user-secrets init
+dotnet user-secrets set "Ai:ApiKey" "<your-gemini-api-key>"
+dotnet user-secrets set "Ai:Enabled" "true"
+```
+
+The configured OpenAI-compatible endpoint is Gemini's
+`https://generativelanguage.googleapis.com/v1beta/openai/`; the model name is configurable
+through `Ai:Model`. The worker redacts Ethiopian phone-number patterns and common
+explicit/street-address patterns before sending text. Free-text address detection is
+heuristic and cannot guarantee removal of every personal detail. Tests use fake AI
+responses and do not call Gemini.
+
 ## API design (Day 57)
 
 Every route, status code and error shape follows this design. Base path `/api/v1`. All money is in ETB and stored as `decimal`.
@@ -65,6 +92,8 @@ Every route, status code and error shape follows this design. Base path `/api/v1
 | GET | `/orders/{id:int}` | Read an owned/assigned order | 200 | 401, 403, 404 `ORDER_NOT_FOUND` |
 | POST | `/orders` | Place an order as a customer (prices and totals are computed on the server) | 201 + `Location` | 400, 401, 403, 404, 409, 422 |
 | PATCH | `/orders/{id:int}/status` | Change or cancel an order, subject to resource permissions | 200 | 400, 401, 403, 404, 409 |
+| POST | `/orders/{orderId:int}/complaints` | Store an owned-order complaint and queue classification | 201 + `Location` | 400, 401, 403, 404, 429 |
+| GET | `/orders/{orderId:int}/complaints/{complaintId:int}` | Read the complaint classification status (never its text) | 200 | 401, 403, 404, 429 |
 | GET | `/health` | Liveness check | 200 | none |
 
 Realtime surface: the authenticated SignalR hub is `/hubs/orders` (outside the REST route table).

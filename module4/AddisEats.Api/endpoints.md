@@ -32,6 +32,8 @@
 | 21 | GET | `/api/v1/orders/{id}/confirmation-photo` | Retrieve a confirmation photo after order authorization. | 200 OK | 401/403/404 |
 | 22 | GET | `/api/v1/notifications/preferences` | Read the authenticated user's notification preferences. | 200 OK | 401 Unauthorized |
 | 23 | PUT | `/api/v1/notifications/preferences/{kind}` | Set email/SMS preferences for configurable notification kinds. | 200 OK | 400/401 |
+| 24 | POST | `/api/v1/orders/{orderId}/complaints` | Store complaint for the owning customer and queue asynchronous classification. | 201 Created | 400/401/403/404/429 |
+| 25 | GET | `/api/v1/orders/{orderId}/complaints/{complaintId}` | Read classification status without exposing complaint text. | 200 OK | 401/403/404/429 |
 
 ## API Design Notes
 

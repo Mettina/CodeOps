@@ -25,4 +25,9 @@ public static class ErrorCodes
     public const string CourierNotFound = "COURIER_NOT_FOUND";
     public const string CourierAlreadyAssigned = "COURIER_ALREADY_ASSIGNED";
     public const string NotificationPreferenceNotConfigurable = "NOTIFICATION_PREFERENCE_NOT_CONFIGURABLE";
+    public const string ComplaintNotFound = "COMPLAINT_NOT_FOUND";
+    public const string AiConfigurationInvalid = "AI_CONFIGURATION_INVALID";
+    public const string AiProviderRejected = "AI_PROVIDER_REJECTED";
+    public const string AiUnavailable = "AI_UNAVAILABLE";
+    public const string AiUnparseable = "AI_UNPARSEABLE";
 }

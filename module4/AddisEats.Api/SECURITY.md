@@ -20,7 +20,7 @@
 7. Server-side request forgery: no caller-selected server fetches are implemented.
 8. Security misconfiguration: development-only Swagger, named CORS origins, HSTS, HTTPS, security headers, and Server-header suppression are configured.
 9. Improper inventory management: only the /api/v1 routes are in the current application; old or experimental lab routes require production removal.
-10. Unsafe consumption of third-party APIs: payment responses are provider interfaces, and this in-memory exercise does not accept unverified third-party payment credentials.
+10. Unsafe consumption of third-party APIs: external AI classification is disabled by default, uses a fixed configured Gemini endpoint and bounded request timeout/retries, validates the returned category, and falls back to `Other` without failing complaint submission. Provider credentials belong in user-secrets or deployment environment variables; prompts and provider response bodies are never logged.
 
 ## Defensive configuration
 
@@ -36,6 +36,7 @@
 - Menu photos are public and cacheable; confirmation photos are only served after order authorization and use `Cache-Control: private, no-store`.
 - `OrderHub.Watch` authorizes each order with the shared `OrderOperations.Read` resource handler before joining its group; missing and unauthorized orders return the same `HubException`.
 - Hub payloads contain only the order id and changed status; they never contain tokens, entities, phone numbers, addresses, totals, or other personal data.
+- Complaint creation and status reads are restricted to the owning customer. Responses omit complaint text. Before optional AI processing, common Ethiopian phone-number and explicit/street-address patterns are redacted; this free-text detection is heuristic and cannot guarantee removal of all personal details. AI is off by default, and tests never contact Gemini.
 
 ## Hostile request evidence
 

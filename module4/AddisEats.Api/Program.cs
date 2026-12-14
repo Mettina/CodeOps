@@ -24,6 +24,9 @@ using AddisEats.Api.Storage;
 using AddisEats.Api.Events;
 using AddisEats.Api.Notifications;
 using AddisEats.Api.Hubs;
+using AddisEats.Api.Ai;
+using System.Net.Http.Headers;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -245,6 +248,7 @@ builder.Services.AddSingleton<IAuthorizationHandler, OrderReadHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, OrderCancelHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, OrderUpdateHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, RestaurantMenuHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, OrderComplaintHandler>();
 
 // DAY 55
 builder.Services.AddSingleton<InMemoryDb>();
@@ -262,6 +266,26 @@ builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<OrderStatusHubNotifier>();
+builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<HostedAiClient>((services, client) =>
+{
+    AiOptions options = services.GetRequiredService<IOptionsMonitor<AiOptions>>().CurrentValue;
+    client.Timeout = TimeSpan.FromSeconds(10);
+    if (Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? baseAddress))
+        client.BaseAddress = baseAddress;
+    if (!string.IsNullOrWhiteSpace(options.ApiKey))
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey);
+});
+builder.Services.AddSingleton<DisabledAiClient>();
+builder.Services.AddTransient<IAiClient>(services =>
+    services.GetRequiredService<IOptionsMonitor<AiOptions>>().CurrentValue.Enabled
+        ? services.GetRequiredService<HostedAiClient>()
+        : services.GetRequiredService<DisabledAiClient>());
+builder.Services.AddSingleton<ComplaintStore>();
+builder.Services.AddSingleton<ComplaintRedactor>();
+builder.Services.AddScoped<ComplaintClassifier>();
+builder.Services.AddScoped<ComplaintClassificationHandler>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IPhotoService, PhotoService>();
