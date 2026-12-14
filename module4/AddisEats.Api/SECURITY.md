@@ -34,6 +34,8 @@
 - Menu and delivery-confirmation photos are validated by size, extension, declared media type, and file signature.
 - Uploaded files use generated GUID names and are stored outside the project and web root in `../AddisEats.Api.Uploads/`, which is ignored by git.
 - Menu photos are public and cacheable; confirmation photos are only served after order authorization and use `Cache-Control: private, no-store`.
+- `OrderHub.Watch` authorizes each order with the shared `OrderOperations.Read` resource handler before joining its group; missing and unauthorized orders return the same `HubException`.
+- Hub payloads contain only the order id and changed status; they never contain tokens, entities, phone numbers, addresses, totals, or other personal data.
 
 ## Hostile request evidence
 

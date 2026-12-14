@@ -2,6 +2,7 @@ using AddisEats.Api.Events;
 using AddisEats.Api.Auth;
 using AddisEats.Api.Models;
 using AddisEats.Api.Services;
+using AddisEats.Api.Hubs;
 using System.Net;
 
 namespace AddisEats.Api.Notifications;
@@ -13,19 +14,25 @@ public sealed class OrderNotificationEventHandler
     private readonly IOrderService _orders;
     private readonly IRestaurantService _restaurants;
     private readonly AuthStore _users;
+    private readonly OrderStatusHubNotifier _statusHub;
+    private readonly ILogger<OrderNotificationEventHandler> _log;
 
     public OrderNotificationEventHandler(
         IEmailTemplateRenderer templates,
         NotificationDispatcher dispatcher,
         IOrderService orders,
         IRestaurantService restaurants,
-        AuthStore users)
+        AuthStore users,
+        OrderStatusHubNotifier statusHub,
+        ILogger<OrderNotificationEventHandler> log)
     {
         _templates = templates;
         _dispatcher = dispatcher;
         _orders = orders;
         _restaurants = restaurants;
         _users = users;
+        _statusHub = statusHub;
+        _log = log;
     }
 
     public Task HandleAsync(INotificationEvent notificationEvent, CancellationToken ct)
@@ -163,8 +170,25 @@ public sealed class OrderNotificationEventHandler
         }
     }
 
-    private Task HandleOrderStatusChangedAsync(OrderStatusChanged order, CancellationToken ct)
+    private async Task HandleOrderStatusChangedAsync(OrderStatusChanged order, CancellationToken ct)
     {
+        try
+        {
+            await _statusHub.SendAsync(order, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _log.LogWarning(
+                "Live status update failed for order {OrderId}, correlation {CorrelationId}: {ErrorType}",
+                order.OrderId,
+                order.CorrelationId,
+                exception.GetType().Name);
+        }
+
         OrderContext context = GetOrderContext(order.OrderId);
         Order data = context.Order;
         string reference = NotificationFormatting.OrderReference(data.PlacedOnUtc, data.Id);
@@ -175,9 +199,9 @@ public sealed class OrderNotificationEventHandler
             _ => ""
         };
         if (text.Length == 0)
-            return Task.CompletedTask;
+            return;
 
-        return SendAsync(
+        await SendAsync(
             order.Kind,
             context.Customer,
             "An Addis Eats order update",

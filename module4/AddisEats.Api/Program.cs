@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using AddisEats.Api.Storage;
 using AddisEats.Api.Events;
 using AddisEats.Api.Notifications;
+using AddisEats.Api.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -202,6 +203,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
     {
         o.MapInboundClaims = false;
+        o.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var token = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(token)
+                    && context.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = token;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
         o.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -242,9 +257,11 @@ builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
     policy.WithOrigins(allowedOrigins)
           .AllowCredentials()
           .WithMethods("GET", "POST", "PATCH", "DELETE", "PUT")
-          .WithHeaders("Authorization", "Content-Type")));
+          .WithHeaders("Authorization", "Content-Type", "X-SignalR-User-Agent")));
 builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<OrderStatusHubNotifier>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IPhotoService, PhotoService>();
@@ -293,5 +310,6 @@ app.UseAuthentication();                            // authenticate before user-
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<OrderHub>("/hubs/orders");
 
 app.Run();

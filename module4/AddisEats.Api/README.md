@@ -67,6 +67,8 @@ Every route, status code and error shape follows this design. Base path `/api/v1
 | PATCH | `/orders/{id:int}/status` | Change or cancel an order, subject to resource permissions | 200 | 400, 401, 403, 404, 409 |
 | GET | `/health` | Liveness check | 200 | none |
 
+Realtime surface: the authenticated SignalR hub is `/hubs/orders` (outside the REST route table).
+
 Query parameters: `/restaurants` takes `area`, `areas` (repeat the key), `maxFeeEtb`, `page` (default 1, max 10000) and `limit` (default 20, max 100). `/menu` takes `category` and `page`. `/restaurants/{id}/menu` takes `category`.
 
 Every endpoint can also return 500 `INTERNAL_ERROR` from the global exception middleware (Day 58), with a trace id and no exception detail.
@@ -269,6 +271,41 @@ A hosted worker reads the event and dispatches independent notification channels
 - Day 65 exercises covered: the event matrix; both-body email messages and file sender; external HTML/text templates; HTML escaping; Addis/ETB formatting; timeout retries/idempotency; event-driven order notifications; and SMS segment length.
 
 See `docs/notification-matrix.md` for the detailed matrix and SMS segment-length note.
+
+## Live order status (Day 66)
+
+`/hubs/orders` is a public application surface secured with `[Authorize]`. Browser clients pass the short-lived access token through SignalR's `accessTokenFactory`; JWT bearer validation reads `access_token` from the query string only for paths under `/hubs`. Query-string tokens are credentials: do not log full URLs, and keep the allowed CORS origins restricted to the frontend.
+
+Clients invoke `Watch(orderId)` to subscribe. The hub loads the order and calls the existing `OrderOperations.Read` resource handler before adding the connection to `order-{id}`. Missing and unauthorized orders both produce `HubException("Not permitted.")`; a rejected caller is never added to the group.
+
+The server sends the `OrderStatusChanged` event with only an `OrderStatusUpdate` DTO (`orderId` and `status`), never an entity or personal details. It pushes status changes to the hub before the best-effort SMS attempt; the database remains the source of truth and SMS/email remain the delivery path for disconnected customers.
+
+The browser connection should use `withAutomaticReconnect([0, 2000, 5000, 10000])`. Reconnect creates a new connection id, so it must invoke `Watch(orderId)` again and fetch `GET /api/v1/orders/{id}` with the bearer header to reconcile missed updates. Stop the connection when the tracking view unmounts. For example:
+
+```javascript
+const ORDER_STATUS_CHANGED = "OrderStatusChanged";
+const connection = new signalR.HubConnectionBuilder()
+  .withUrl(`${apiBase}/hubs/orders`, {
+    accessTokenFactory: () => getAccessToken()
+  })
+  .withAutomaticReconnect([0, 2000, 5000, 10000])
+  .build();
+
+connection.on(ORDER_STATUS_CHANGED, update => setStatus(update.status));
+connection.onreconnected(async () => {
+  await connection.invoke("Watch", orderId);
+  await refreshOrderFromHttp(orderId);
+});
+
+await connection.start();
+await connection.invoke("Watch", orderId);
+```
+
+The Day 66 security check is covered by `OrderHubTests`: a second customer attempting `Watch(91)` receives `HubException("Not permitted.")` and is not added to the order group. Module 3 frontend files are intentionally unchanged.
+
+This exercise runs one API instance and needs no backplane. With two instances, an order's socket may be connected to server A while server B handles the status update; B cannot reach A's local connection/group, so updates are intermittently missed.
+
+The fix is a SignalR backplane such as Redis, or Azure SignalR Service, which fans out messages across instances. Sticky sessions are an alternative with operational trade-offs.
 
 ## Design
 

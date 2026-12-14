@@ -137,28 +137,22 @@ public sealed class OrderService : IOrderService
         Order updated = _store.SetStatus(id, status)!;
         _log.LogInformation("Order {OrderId} status changed to {Status}", id, status);
         string correlationId = _httpContextAccessor.HttpContext?.TraceIdentifier ?? "";
+        string kind = status switch
+        {
+            OrderStatus.Preparing => "OrderAccepted",
+            OrderStatus.OutForDelivery => "OutForDelivery",
+            _ => status.ToString()
+        };
+        _events.Raise(new OrderStatusChanged(
+            existing.Id,
+            kind,
+            status.ToString(),
+            correlationId));
         if (status == OrderStatus.Cancelled)
         {
             _events.Raise(new OrderCancelled(
                 existing.Id,
                 correlationId));
-        }
-        else
-        {
-            string? kind = status switch
-            {
-                OrderStatus.Preparing => "OrderAccepted",
-                OrderStatus.OutForDelivery => "OutForDelivery",
-                _ => null
-            };
-            if (kind is not null)
-            {
-                _events.Raise(new OrderStatusChanged(
-                    existing.Id,
-                    kind,
-                    status.ToString(),
-                    correlationId));
-            }
         }
         return Result<Order>.Ok(updated);
     }
