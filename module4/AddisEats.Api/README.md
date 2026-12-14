@@ -31,6 +31,33 @@ The fallback policy requires authentication unless an endpoint explicitly opts i
 
 Order resource authorization loads the order first, then checks the operation against its customer, restaurant, or courier user ID. Missing orders return 404 before authorization; an existing resource the caller cannot access returns 403. The seeded Customer account owns newly placed orders when it is logged in; the seeded Restaurant account (user id 2) owns restaurant 1. No courier assignment flow exists yet, so couriers cannot read or update any order.
 
+## API regression suite (Day 69)
+
+The committed Postman/Newman suite is in `tests/`:
+
+```powershell
+npm install --global newman newman-reporter-htmlextra
+dotnet run --project .\AddisEats.Api.csproj --launch-profile http
+```
+
+In a second terminal:
+
+```powershell
+$env:TEST_PASSWORD = "YourTestPassword123!"
+$env:SEED_PASSWORD = "Addis123!"
+newman run .\tests\AddisEats.postman_collection.json `
+  --environment .\tests\local.postman_environment.json `
+  --env-var "customerPassword=$env:TEST_PASSWORD" `
+  --env-var "secondCustomerPassword=$env:SEED_PASSWORD" `
+  --env-var "restaurantPassword=$env:SEED_PASSWORD" `
+  --reporters cli,htmlextra `
+  --reporter-htmlextra-export .\docs\api-tests.html
+```
+
+The environment template contains no real password or token. Generated customer
+phones avoid database accumulation, and teardown cancels the order created by the
+run. Run the suite twice in a row against a stable database to confirm repeatability.
+
 The `VerifiedRestaurant` policy combines the `Restaurant` role with a `verified=true` claim. A new account cannot self-verify; only the seeded restaurant account currently has the claim. Resource handlers additionally confirm that the restaurant user owns the restaurant being changed. A role is a category, while verification is an independent condition, so a roles-only attribute cannot express this AND rule.
 
 401 means the caller is not authenticated. 403 means the caller is authenticated but lacks the required role or resource permission; clients should not refresh on 403. Swagger documents these responses on protected operations.

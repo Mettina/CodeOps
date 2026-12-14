@@ -343,5 +343,19 @@ app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<OrderHub>("/hubs/orders");
+app.MapFallback(async context =>
+{
+    context.Response.StatusCode = StatusCodes.Status404NotFound;
+    await context.Response.WriteAsJsonAsync(new
+    {
+        type = "https://addiseats.et/errors/route-not-found",
+        title = "Route not found.",
+        status = 404,
+        detail = "No route matches this request.",
+        instance = context.Request.Path.Value,
+        code = ErrorCodes.RouteNotFound,
+        traceId = context.TraceIdentifier
+    });
+}).AllowAnonymous();
 
 app.Run();

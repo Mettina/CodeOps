@@ -17,6 +17,7 @@ public sealed class AuthStore
         AddSeedUser("0911111111", "Almaz Bekele", "almaz@example.com", "Customer", hasher);
         AddSeedUser("0922222222", "Sami Tesfaye", "sami@example.com", "Restaurant", hasher, isVerified: true);
         AddSeedUser("0933333333", "Dawit Kebede", "dawit@example.com", "Courier", hasher);
+        AddSeedUser("0944444444", "Second Customer", "second@example.com", "Customer", hasher);
     }
 
     private void AddSeedUser(
