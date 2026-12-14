@@ -40,6 +40,12 @@ public sealed class OrderStore
         }
     }
 
+    public IReadOnlyList<Order> Snapshot()
+    {
+        lock (_lock)
+            return _orders.ToArray();
+    }
+
     public Order? SetStatus(int id, OrderStatus status)
     {
         lock (_lock)

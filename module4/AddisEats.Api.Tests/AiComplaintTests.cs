@@ -174,8 +174,9 @@ public sealed class AiComplaintTests
         var response = Assert.IsType<ComplaintDto>(created.Value);
         Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
         Assert.Equal(ComplaintClassificationStatus.Pending, response.ClassificationStatus);
-        Assert.True(eventBus.Reader.TryRead(out INotificationEvent? queued));
-        var complaintRaised = Assert.IsType<ComplaintRaised>(queued);
+        Assert.True(eventBus.Reader.TryRead(out IBackgroundJob? queued));
+        var notificationJob = Assert.IsType<NotificationEventJob>(queued);
+        var complaintRaised = Assert.IsType<ComplaintRaised>(notificationJob.Event);
         Assert.Equal(response.Id, complaintRaised.ComplaintId);
         Assert.Equal("test-correlation", complaintRaised.CorrelationId);
     }
@@ -231,13 +232,13 @@ public sealed class AiComplaintTests
                 ? Result<Order>.Ok(order)
                 : Result<Order>.Fail("ORDER_NOT_FOUND", "Missing.", StatusCodes.Status404NotFound);
 
-        public Result<Order> Place(CreateOrderRequest request, int customerId)
+        public Task<Result<Order>> PlaceAsync(CreateOrderRequest request, int customerId)
             => throw new NotSupportedException();
 
-        public Result<Order> UpdateStatus(int id, OrderStatus status)
+        public Task<Result<Order>> UpdateStatusAsync(int id, OrderStatus status)
             => throw new NotSupportedException();
 
-        public Result<Order> AssignCourier(int id, int courierUserId)
+        public Task<Result<Order>> AssignCourierAsync(int id, int courierUserId)
             => throw new NotSupportedException();
 
         public bool SetConfirmationPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous)

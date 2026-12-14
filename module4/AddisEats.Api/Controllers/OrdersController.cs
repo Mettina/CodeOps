@@ -63,8 +63,7 @@ public class OrdersController : ApiControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<OrderDto>> AssignCourier(
         int id,
-        [FromBody] AssignCourierRequest request,
-        CancellationToken cancellationToken)
+        [FromBody] AssignCourierRequest request)
     {
         var existing = _orders.GetById(id);
         if (!existing.IsSuccess)
@@ -75,7 +74,7 @@ public class OrdersController : ApiControllerBase
         if (!authorization.Succeeded)
             return Forbid();
 
-        var result = _orders.AssignCourier(id, request.CourierUserId);
+        var result = await _orders.AssignCourierAsync(id, request.CourierUserId);
         if (!result.IsSuccess)
             return Fail(result.Error!);
 
@@ -104,13 +103,13 @@ public class OrdersController : ApiControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     [Authorize(Roles = "Customer")]
     [EnableRateLimiting("orders")]
-    public ActionResult<OrderDto> Create([FromBody] CreateOrderRequest req)
+    public async Task<ActionResult<OrderDto>> Create([FromBody] CreateOrderRequest req)
     {
         var customerId = OrderReadHandler.GetUserId(User);
         if (customerId is null)
             return Unauthorized();
 
-        var result = _orders.Place(req, customerId.Value);
+        var result = await _orders.PlaceAsync(req, customerId.Value);
         if (!result.IsSuccess)
         {
             return Fail(result.Error!);
@@ -159,7 +158,7 @@ public class OrdersController : ApiControllerBase
         if (!authorization.Succeeded)
             return Forbid();
 
-        var result = _orders.UpdateStatus(id, status);
+        var result = await _orders.UpdateStatusAsync(id, status);
         if (!result.IsSuccess)
         {
             return Fail(result.Error!);

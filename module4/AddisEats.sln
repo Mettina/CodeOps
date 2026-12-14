@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AddisEats.Exercises", "Addi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AddisEats.TopUp", "AddisEats.TopUp\AddisEats.TopUp.csproj", "{CBC4E3AC-887D-4B0D-8331-D5EE064DDE4D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AddisEats.Api.Tests", "AddisEats.Api.Tests\AddisEats.Api.Tests.csproj", "{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		{CBC4E3AC-887D-4B0D-8331-D5EE064DDE4D}.Release|x64.Build.0 = Release|Any CPU
 		{CBC4E3AC-887D-4B0D-8331-D5EE064DDE4D}.Release|x86.ActiveCfg = Release|Any CPU
 		{CBC4E3AC-887D-4B0D-8331-D5EE064DDE4D}.Release|x86.Build.0 = Release|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Debug|x64.Build.0 = Debug|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Debug|x86.Build.0 = Debug|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Release|x64.ActiveCfg = Release|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Release|x64.Build.0 = Release|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Release|x86.ActiveCfg = Release|Any CPU
+		{F2C1CF61-42CE-4C37-9D3D-B48883E444F5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

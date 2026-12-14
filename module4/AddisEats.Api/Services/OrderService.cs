@@ -41,7 +41,7 @@ public sealed class OrderService : IOrderService
     }
 
     // Layer 4: business rules. Each one stops at the first failure.
-    public Result<Order> Place(CreateOrderRequest request, int customerId)
+    public async Task<Result<Order>> PlaceAsync(CreateOrderRequest request, int customerId)
     {
         _log.LogInformation("Placing order for restaurant {RestaurantId} with {LineCount} lines",
             request.RestaurantId, request.Items.Count);
@@ -95,7 +95,7 @@ public sealed class OrderService : IOrderService
         _log.LogInformation("Order {OrderId} placed for restaurant {RestaurantId}, subtotal {SubtotalEtb} ETB",
             order.Id, restaurant.Id, subtotal);
 
-        _events.Raise(new OrderPlaced(
+        await _events.RaiseAsync(new OrderPlaced(
             order.Id,
             _httpContextAccessor.HttpContext?.TraceIdentifier ?? ""));
         return Result<Order>.Ok(order);
@@ -117,7 +117,7 @@ public sealed class OrderService : IOrderService
             : Result<Order>.Ok(order);
     }
 
-    public Result<Order> UpdateStatus(int id, OrderStatus status)
+    public async Task<Result<Order>> UpdateStatusAsync(int id, OrderStatus status)
     {
         Order? existing = _store.Find(id);
         if (existing is null)
@@ -143,21 +143,21 @@ public sealed class OrderService : IOrderService
             OrderStatus.OutForDelivery => "OutForDelivery",
             _ => status.ToString()
         };
-        _events.Raise(new OrderStatusChanged(
+        await _events.RaiseAsync(new OrderStatusChanged(
             existing.Id,
             kind,
             status.ToString(),
             correlationId));
         if (status == OrderStatus.Cancelled)
         {
-            _events.Raise(new OrderCancelled(
+            await _events.RaiseAsync(new OrderCancelled(
                 existing.Id,
                 correlationId));
         }
         return Result<Order>.Ok(updated);
     }
 
-    public Result<Order> AssignCourier(int id, int courierUserId)
+    public async Task<Result<Order>> AssignCourierAsync(int id, int courierUserId)
     {
         Order? order = _store.Find(id);
         if (order is null)
@@ -182,7 +182,7 @@ public sealed class OrderService : IOrderService
             return Result<Order>.Fail(ErrorCodes.OrderNotFound,
                 $"Order {id} does not exist.", StatusCodes.Status404NotFound);
 
-        _events.Raise(new CourierAssigned(
+        await _events.RaiseAsync(new CourierAssigned(
             assigned.Id,
             _httpContextAccessor.HttpContext?.TraceIdentifier ?? ""));
         return Result<Order>.Ok(assigned);

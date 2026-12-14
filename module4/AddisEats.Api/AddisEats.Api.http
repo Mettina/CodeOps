@@ -707,3 +707,17 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 { "text": "" }
+
+### ================= Background jobs and concurrency lab (Day 68) =================
+
+### Reset singleton concurrency counter (expect 200 and 0)
+POST {{api}}/lab/concurrency/counter/reset
+Authorization: Bearer {{accessToken}}
+
+### Repeat this request 50 times concurrently (expect 200 each)
+POST {{api}}/lab/concurrency/counter/increment
+Authorization: Bearer {{accessToken}}
+
+### Read count after all 50 requests complete (expect 50)
+GET {{api}}/lab/concurrency/counter
+Authorization: Bearer {{accessToken}}

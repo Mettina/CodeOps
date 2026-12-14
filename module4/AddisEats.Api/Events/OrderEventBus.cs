@@ -4,18 +4,23 @@ namespace AddisEats.Api.Events;
 
 public sealed class OrderEventBus : IOrderEventBus
 {
-    private readonly Channel<INotificationEvent> _channel =
-        Channel.CreateUnbounded<INotificationEvent>(new UnboundedChannelOptions
+    public const int Capacity = 1000;
+
+    private readonly Channel<IBackgroundJob> _channel =
+        Channel.CreateBounded<IBackgroundJob>(new BoundedChannelOptions(Capacity)
         {
-            SingleReader = false,
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
             SingleWriter = false
         });
 
-    public ChannelReader<INotificationEvent> Reader => _channel.Reader;
+    public ChannelReader<IBackgroundJob> Reader => _channel.Reader;
 
-    public void Raise(INotificationEvent eventData)
-    {
-        if (!_channel.Writer.TryWrite(eventData))
-            throw new InvalidOperationException("The order notification event queue is unavailable.");
-    }
+    public ValueTask RaiseAsync(INotificationEvent eventData)
+        => EnqueueAsync(new NotificationEventJob(eventData));
+
+    public ValueTask EnqueueAsync(IBackgroundJob job, CancellationToken cancellationToken = default)
+        => _channel.Writer.WriteAsync(job, cancellationToken);
+
+    public void Complete() => _channel.Writer.TryComplete();
 }

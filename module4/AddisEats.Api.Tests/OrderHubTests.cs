@@ -127,14 +127,14 @@ public sealed class OrderHubTests
                 ? Result<Order>.Ok(order)
                 : Result<Order>.Fail("ORDER_NOT_FOUND", "Not found.", StatusCodes.Status404NotFound);
 
-        public Result<Order> Place(CreateOrderRequest request, int customerId)
-            => NotSupported();
+        public Task<Result<Order>> PlaceAsync(CreateOrderRequest request, int customerId)
+            => Task.FromResult(NotSupported());
 
-        public Result<Order> UpdateStatus(int id, OrderStatus status)
-            => NotSupported();
+        public Task<Result<Order>> UpdateStatusAsync(int id, OrderStatus status)
+            => Task.FromResult(NotSupported());
 
-        public Result<Order> AssignCourier(int id, int courierUserId)
-            => NotSupported();
+        public Task<Result<Order>> AssignCourierAsync(int id, int courierUserId)
+            => Task.FromResult(NotSupported());
 
         public bool SetConfirmationPhoto(int id, PhotoMetadata photo, out PhotoMetadata? previous)
         {

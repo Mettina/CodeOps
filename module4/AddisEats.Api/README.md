@@ -73,6 +73,47 @@ explicit/street-address patterns before sending text. Free-text address detectio
 heuristic and cannot guarantee removal of every personal detail. Tests use fake AI
 responses and do not call Gemini.
 
+## Background jobs and concurrency (Day 68)
+
+`OrderEventBus` is a bounded in-memory `Channel<IBackgroundJob>` with capacity 1000
+and `FullMode.Wait`. Order and complaint requests await enqueueing before returning;
+when the queue is full, this applies backpressure instead of dropping work. The single
+hosted worker creates a DI scope for each job and dispatches notification events,
+complaint classification, upload sweeps, and restaurant digests.
+
+| Job | Trigger | Behavior |
+|---|---|---|
+| Customer/restaurant/courier notifications | Order events | Runs in the background after the request queues the event |
+| Complaint classification | Complaint submitted | Classifies redacted text; failure remains a visible fallback |
+| Orphaned upload sweep | Hourly scheduler | Deletes only unreferenced GUID-named uploads older than one hour |
+| Restaurant daily digest | 21:00 Africa/Addis_Ababa | Emails each configured restaurant owner that day's order count and total |
+
+Hosted schedulers stop before the worker. On graceful shutdown the worker closes the
+queue and drains accepted jobs; the host allows up to 30 seconds. If that timeout is
+reached, in-progress work is canceled. The queue is process-local and **not durable**:
+accepted jobs can still be lost on a crash or forced termination. Use a persistent
+broker/queue before treating these notifications as durable delivery.
+
+`POST /api/v1/lab/concurrency/counter/reset`, `/increment`, and `GET /counter` are
+authenticated lab endpoints. The singleton counter uses `Interlocked` for updates.
+To repeat the 50-request exercise, reset it, send 50 concurrent POSTs to `/increment`,
+then GET `/counter`; expect 50. The reset endpoint is only for this lab.
+
+Focused coverage in `AddisEats.Api.Tests` checks bounded-queue backpressure, scheduler
+time conversion, graceful queue draining, orphan safety, and 50 concurrent increments.
+
+### Local order-response timing
+
+Measured eight authenticated `POST /api/v1/orders` requests per build over loopback
+with the same .NET 9 runtime, payload, `HttpClient`, and AI disabled; each instance
+received a couple of warm-up orders first. The baseline was the existing Day 67/65
+worker with an unbounded queue. Median response time was 5.1 ms before and 5.4 ms
+after the bounded queue change. With only eight samples, p95 is the maximum: 7.4 ms
+before and 21.1 ms after. This small run does not demonstrate a latency improvement.
+Order notifications were already asynchronous before Day 68; the change adds bounded
+capacity and backpressure, not a new claim that request handling no longer waits for
+email/SMS.
+
 ## API design (Day 57)
 
 Every route, status code and error shape follows this design. Base path `/api/v1`. All money is in ETB and stored as `decimal`.
@@ -94,6 +135,9 @@ Every route, status code and error shape follows this design. Base path `/api/v1
 | PATCH | `/orders/{id:int}/status` | Change or cancel an order, subject to resource permissions | 200 | 400, 401, 403, 404, 409 |
 | POST | `/orders/{orderId:int}/complaints` | Store an owned-order complaint and queue classification | 201 + `Location` | 400, 401, 403, 404, 429 |
 | GET | `/orders/{orderId:int}/complaints/{complaintId:int}` | Read the complaint classification status (never its text) | 200 | 401, 403, 404, 429 |
+| POST | `/lab/concurrency/counter/reset` | Reset the concurrency lab counter | 200 | 401, 403 |
+| POST | `/lab/concurrency/counter/increment` | Atomically increment the concurrency lab counter | 200 | 401, 403 |
+| GET | `/lab/concurrency/counter` | Read the concurrency lab counter | 200 | 401, 403 |
 | GET | `/health` | Liveness check | 200 | none |
 
 Realtime surface: the authenticated SignalR hub is `/hubs/orders` (outside the REST route table).
@@ -289,6 +333,7 @@ A hosted worker reads the event and dispatches independent notification channels
 - `IEmailSender` has a file-based `FileEmailSender` for safe development output.
 - `IEmailTemplateRenderer` produces matching HTML and plain-text order-confirmed bodies.
 - `INotificationChannel` provides an email channel and an SMS channel. The order-placed, accepted, courier-assigned, out-for-delivery, and cancelled events are handled independently.
+- Notifications are queued in the bounded in-memory Day 68 worker; graceful shutdown drains queued work, but a crash or forced termination can lose it.
 - User-controlled values are HTML-encoded before HTML substitution and subject/control characters are stripped.
 - Amounts use `N2` and ETB; placed times are converted to `Africa/Addis_Ababa`.
 - Transient sends retry at 1, 2, 4, and 8 seconds with a five-attempt cap; non-retryable 4xx responses go directly to the dead-letter table.

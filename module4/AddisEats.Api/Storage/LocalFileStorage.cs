@@ -59,6 +59,26 @@ public sealed class LocalFileStorage : IFileStorage
         return Task.CompletedTask;
     }
 
+    public Task<IReadOnlyList<StoredFileInfo>> ListStoredFilesAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Directory.Exists(_rootDirectory))
+            return Task.FromResult<IReadOnlyList<StoredFileInfo>>([]);
+
+        var files = new List<StoredFileInfo>();
+        foreach (string path in Directory.EnumerateFiles(_rootDirectory, "*", SearchOption.TopDirectoryOnly))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = Path.GetFileName(path);
+            if (!IsStoredName(name))
+                continue;
+
+            files.Add(new StoredFileInfo(name, File.GetLastWriteTimeUtc(path)));
+        }
+
+        return Task.FromResult<IReadOnlyList<StoredFileInfo>>(files);
+    }
+
     private string GetPath(string storedName)
     {
         string extension = Path.GetExtension(storedName);
@@ -75,5 +95,13 @@ public sealed class LocalFileStorage : IFileStorage
             throw new InvalidOperationException("The stored file path is invalid.");
 
         return fullPath;
+    }
+
+    private static bool IsStoredName(string storedName)
+    {
+        string extension = Path.GetExtension(storedName);
+        string fileStem = Path.GetFileNameWithoutExtension(storedName);
+        return Guid.TryParseExact(fileStem, "N", out _)
+            && extension is ".jpg" or ".jpeg" or ".png" or ".webp" or ".tmp";
     }
 }

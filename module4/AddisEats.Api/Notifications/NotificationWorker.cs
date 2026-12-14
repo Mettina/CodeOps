@@ -1,6 +1,8 @@
 using AddisEats.Api.Events;
 using AddisEats.Api.Ai;
 using AddisEats.Api.Data;
+using AddisEats.Api.Jobs;
+using System.Threading.Channels;
 
 namespace AddisEats.Api.Notifications;
 
@@ -11,6 +13,7 @@ public sealed class NotificationWorker : BackgroundService
     private readonly ILogger<NotificationWorker> _log;
     private readonly NotificationDeadLetterStore _deadLetters;
     private readonly ComplaintStore _complaints;
+    private readonly CancellationTokenSource _processingCancellation = new();
 
     public NotificationWorker(
         OrderEventBus events,
@@ -26,33 +29,47 @@ public sealed class NotificationWorker : BackgroundService
         _complaints = complaints;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken _)
     {
-        await foreach (INotificationEvent notificationEvent in _events.Reader.ReadAllAsync(stoppingToken))
+        await foreach (IBackgroundJob job in _events.Reader.ReadAllAsync(_processingCancellation.Token))
         {
             try
             {
+                _processingCancellation.Token.ThrowIfCancellationRequested();
                 using IServiceScope scope = _scopeFactory.CreateScope();
-                if (notificationEvent is ComplaintRaised complaintRaised)
+                switch (job)
                 {
-                    ComplaintClassificationHandler handler =
-                        scope.ServiceProvider.GetRequiredService<ComplaintClassificationHandler>();
-                    await handler.HandleAsync(complaintRaised, stoppingToken);
-                }
-                else
-                {
-                    OrderNotificationEventHandler handler =
-                        scope.ServiceProvider.GetRequiredService<OrderNotificationEventHandler>();
-                    await handler.HandleAsync(notificationEvent, stoppingToken);
+                    case NotificationEventJob { Event: ComplaintRaised complaintRaised }:
+                        await scope.ServiceProvider
+                            .GetRequiredService<ComplaintClassificationHandler>()
+                            .HandleAsync(complaintRaised, _processingCancellation.Token);
+                        break;
+                    case NotificationEventJob notification:
+                        await scope.ServiceProvider
+                            .GetRequiredService<OrderNotificationEventHandler>()
+                            .HandleAsync(notification.Event, _processingCancellation.Token);
+                        break;
+                    case SweepOrphanedFilesJob:
+                        await scope.ServiceProvider
+                            .GetRequiredService<OrphanedFileSweepHandler>()
+                            .SweepAsync(_processingCancellation.Token);
+                        break;
+                    case SendRestaurantDailyDigestJob digest:
+                        await scope.ServiceProvider
+                            .GetRequiredService<RestaurantDailyDigestHandler>()
+                            .SendAsync(digest.AddisDate, _processingCancellation.Token);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unknown background job type {job.GetType().Name}.");
                 }
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (_processingCancellation.IsCancellationRequested)
             {
                 throw;
             }
             catch (Exception ex)
             {
-                if (notificationEvent is ComplaintRaised complaintRaised)
+                if (job is NotificationEventJob { Event: ComplaintRaised complaintRaised })
                 {
                     _complaints.SetFallback(complaintRaised.ComplaintId);
                     _log.LogError(
@@ -63,19 +80,46 @@ public sealed class NotificationWorker : BackgroundService
                     continue;
                 }
 
-                _deadLetters.Add(new NotificationDeadLetter(
-                    "handler",
-                    notificationEvent.GetType().Name,
-                    $"event:{notificationEvent.GetType().Name}:{notificationEvent.OrderId}",
-                    "NOTIFICATION_HANDLER_FAILED",
-                    DateTime.UtcNow,
-                    notificationEvent.CorrelationId));
+                if (job is NotificationEventJob notification)
+                {
+                    _deadLetters.Add(new NotificationDeadLetter(
+                        "handler",
+                        notification.Event.GetType().Name,
+                        $"event:{notification.Event.GetType().Name}:{notification.Event.OrderId}",
+                        "NOTIFICATION_HANDLER_FAILED",
+                        DateTime.UtcNow,
+                        notification.Event.CorrelationId));
+                }
+
                 _log.LogError(
-                    "Unhandled notification failure for order {OrderId}, correlation {CorrelationId}: {ErrorType}",
-                    notificationEvent.OrderId,
-                    notificationEvent.CorrelationId,
+                    "Background job {JobType} failed: {ErrorType}",
+                    job.GetType().Name,
                     ex.GetType().Name);
             }
         }
+    }
+
+    public override Task StopAsync(CancellationToken cancellationToken)
+    {
+        _events.Complete();
+        return DrainQueueAsync(cancellationToken);
+    }
+
+    private async Task DrainQueueAsync(CancellationToken cancellationToken)
+    {
+        using CancellationTokenRegistration registration =
+            cancellationToken.Register(_processingCancellation.Cancel);
+        if (ExecuteTask is Task executeTask)
+        {
+            try
+            {
+                await executeTask.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+        }
+
+        await base.StopAsync(cancellationToken);
     }
 }

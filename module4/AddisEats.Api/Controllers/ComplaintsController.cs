@@ -58,7 +58,7 @@ public sealed class ComplaintsController : ApiControllerBase
 
         var complaint = _complaints.Add(orderId, request.Text.Trim());
         var response = ComplaintDto.From(complaint);
-        _events.Raise(new ComplaintRaised(
+        await _events.RaiseAsync(new ComplaintRaised(
             complaint.Id,
             orderId,
             HttpContext.TraceIdentifier));

@@ -25,10 +25,13 @@ using AddisEats.Api.Events;
 using AddisEats.Api.Notifications;
 using AddisEats.Api.Hubs;
 using AddisEats.Api.Ai;
+using AddisEats.Api.Jobs;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.Configure<HostOptions>(options =>
+    options.ShutdownTimeout = TimeSpan.FromSeconds(30));
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -286,6 +289,7 @@ builder.Services.AddSingleton<ComplaintStore>();
 builder.Services.AddSingleton<ComplaintRedactor>();
 builder.Services.AddScoped<ComplaintClassifier>();
 builder.Services.AddScoped<ComplaintClassificationHandler>();
+builder.Services.AddSingleton<ConcurrentRequestCounter>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IPhotoService, PhotoService>();
@@ -299,7 +303,11 @@ builder.Services.AddSingleton<NotificationDeadLetterStore>();
 builder.Services.AddSingleton<NotificationPreferenceStore>();
 builder.Services.AddSingleton<NotificationDispatcher>();
 builder.Services.AddScoped<OrderNotificationEventHandler>();
+builder.Services.AddScoped<OrphanedFileSweepHandler>();
+builder.Services.AddScoped<RestaurantDailyDigestHandler>();
 builder.Services.AddHostedService<NotificationWorker>();
+builder.Services.AddHostedService<OrphanedFileSweeper>();
+builder.Services.AddHostedService<RestaurantDailyDigestScheduler>();
 var app = builder.Build();
 
 // DAY 59: the pipeline. Order is behaviour; the reason for each line is in README.md.
