@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Validator")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0209de867bcedeb33c7cd7b3106976b1bbdd9eb7")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e31972221982f7d19d831091829f08ee33a6ecd1")]
 [assembly: System.Reflection.AssemblyProductAttribute("Validator")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Validator")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

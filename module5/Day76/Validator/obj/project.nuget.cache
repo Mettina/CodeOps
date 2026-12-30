@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "vvUin0fR6UI=",
+  "dgSpecHash": "3vbKnUmYj6Q=",
   "success": true,
-  "projectFilePath": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\Validator\\Validator.csproj",
+  "projectFilePath": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\validator\\Validator.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\metin\\.nuget\\packages\\namotion.reflection\\3.2.0\\namotion.reflection.3.2.0.nupkg.sha512",
     "C:\\Users\\metin\\.nuget\\packages\\newtonsoft.json\\13.0.3\\newtonsoft.json.13.0.3.nupkg.sha512",

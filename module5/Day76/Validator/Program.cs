@@ -5,28 +5,27 @@ using NJsonSchema.Validation;
 var schema = await JsonSchema.FromJsonAsync("""
 {
   "type": "object",
+  "required": ["customerPhone", "area", "items"],
   "additionalProperties": false,
-  "required": ["orderId", "items"],
   "properties": {
-    "orderId": { "type": "string", "minLength": 1 },
+    "customerPhone": { "type": "string", "pattern": "^(?:\\+251|0)9\\d{8}$" },
+    "area": { "type": "string", "enum": ["Bole", "Kazanchis", "Piassa", "Megenagna"] },
+    "note": { "type": ["string", "null"], "maxLength": 200 },
     "items": {
-      "type": "array",
-      "minItems": 1,
+      "type": "array", "minItems": 1, "maxItems": 20,
       "items": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["sku", "qty", "priceSantim"],
+        "required": ["sku", "qty"],
         "properties": {
-          "sku": { "type": "string" },
-          "qty": { "type": "integer", "minimum": 1, "maximum": 20 },
-          "priceSantim": { "type": "integer", "minimum": 0 }
+          "sku": { "type": "string", "minLength": 2 },
+          "qty": { "type": "integer", "minimum": 1, "maximum": 10 }
         }
       }
     },
     "deliveryWindow": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["startsAt", "endsAt"],
+      "additionalProperties": false,
       "properties": {
         "startsAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
         "endsAt": { "type": "string", "format": "date-time", "pattern": "Z$" }
@@ -39,11 +38,11 @@ var schema = await JsonSchema.FromJsonAsync("""
 
 var payloads = new Dictionary<string, string>
 {
-    ["1 trailing comma"] = """{"orderId":"B1","items":[{"sku":"kitfo","qty":2,"priceSantim":41000}],}""",
-    ["2 single quotes"] = """{'orderId':'B2',"items":[{"sku":"kitfo","qty":2,"priceSantim":41000}]}""",
-    ["3 float money"] = """{"orderId":"B3","items":[{"sku":"kitfo","qty":1,"priceSantim":410.5}]}""",
-    ["4 qty range"] = """{"orderId":"B4","items":[{"sku":"kitfo","qty":21,"priceSantim":41000}]}""",
-    ["5 extra property"] = """{"orderId":"B5","items":[{"sku":"kitfo","qty":2,"priceSantim":41000}],"tip":500}"""
+    ["1 trailing comma"] = """{"customerPhone":"+251911234567","area":"Bole","items":[{"sku":"doro-wat","qty":2}],}""",
+    ["2 single quotes"] = """{'customerPhone':'+251911234567',"area":"Bole","items":[{"sku":"doro-wat","qty":2}]}""",
+    ["3 float money"] = """{"customerPhone":"+251911234567","area":"Bole","items":[{"sku":"doro-wat","qty":2,"unitSantim":320.5}]}""",
+    ["4 qty range"] = """{"customerPhone":"+251911234567","area":"Bole","items":[{"sku":"doro-wat","qty":11}]}""",
+    ["5 extra property"] = """{"customerPhone":"+251911234567","area":"Bole","items":[{"sku":"doro-wat","qty":2}],"role":"admin"}"""
 };
 
 IEnumerable<ValidationError> Flatten(ValidationError e) =>
@@ -55,7 +54,7 @@ foreach (var (name, json) in payloads)
 {
     try
     {
-        using var doc = JsonDocument.Parse(json); // strict syntax check
+        using var doc = JsonDocument.Parse(json);
         var errors = schema.Validate(json);
         Console.WriteLine($"{name}: " + (errors.Count == 0
             ? "PASS"

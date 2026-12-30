@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\Validator\\Validator.csproj": {}
+    "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\validator\\Validator.csproj": {}
   },
   "projects": {
-    "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\Validator\\Validator.csproj": {
+    "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\validator\\Validator.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\Validator\\Validator.csproj",
+        "projectUniqueName": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\validator\\Validator.csproj",
         "projectName": "Validator",
-        "projectPath": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\Validator\\Validator.csproj",
+        "projectPath": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\validator\\Validator.csproj",
         "packagesPath": "C:\\Users\\metin\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\Validator\\obj\\",
+        "outputPath": "C:\\Users\\metin\\Desktop\\IBT\\module5\\Day76\\validator\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
