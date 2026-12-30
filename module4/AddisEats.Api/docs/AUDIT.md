@@ -78,3 +78,14 @@ from readiness checks.
 The fresh application run completed the Newman suite with 20 requests, 29 assertions,
 and 0 failures. OpenAPI JSON and the HTML Newman report were regenerated on 2026-12-30.
 
+### Exercise 8: fresh-clone run
+
+The repository was cloned fresh from the pushed `main` branch and checked out at commit
+`e3ba6ec`.
+
+| Step | Result |
+|---|---|
+| Run `dotnet test .\AddisEats.sln` from the repository root | Did not work: the solution is under `module4` |
+| Run `dotnet test .\module4\AddisEats.sln --no-restore` from the clone root | Did not work: a clone has no committed `obj/project.assets.json` |
+| Run `dotnet restore`/`dotnet test .\module4\AddisEats.sln` from the clone root | Passed: 24 tests, 0 failures |
+
