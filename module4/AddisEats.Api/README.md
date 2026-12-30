@@ -45,10 +45,12 @@ In a second terminal:
 ```powershell
 $env:TEST_PASSWORD = "YourTestPassword123!"
 $env:SEED_PASSWORD = "Addis123!"
+$env:RESTAURANT_PASSWORD = "Addis123!"
 newman run .\tests\AddisEats.postman_collection.json `
   --environment .\tests\local.postman_environment.json `
   --env-var "customerPassword=$env:TEST_PASSWORD" `
   --env-var "secondCustomerPassword=$env:SEED_PASSWORD" `
+  --env-var "restaurantPassword=$env:RESTAURANT_PASSWORD" `
   --env-var "restaurantPassword=$env:SEED_PASSWORD" `
   --reporters cli,htmlextra `
   --reporter-htmlextra-export .\docs\api-tests.html
@@ -165,7 +167,9 @@ Every route, status code and error shape follows this design. Base path `/api/v1
 | POST | `/lab/concurrency/counter/reset` | Reset the concurrency lab counter | 200 | 401, 403 |
 | POST | `/lab/concurrency/counter/increment` | Atomically increment the concurrency lab counter | 200 | 401, 403 |
 | GET | `/lab/concurrency/counter` | Read the concurrency lab counter | 200 | 401, 403 |
-| GET | `/health` | Liveness check | 200 | none |
+| GET | `/health` | Liveness alias | 200 | none |
+| GET | `/health/live` | Process liveness | 200 | none |
+| GET | `/health/ready` | Readiness | 200 | 503 if a hard dependency fails |
 
 Realtime surface: the authenticated SignalR hub is `/hubs/orders` (outside the REST route table).
 
@@ -546,6 +550,53 @@ Clients must switch on `code`, not on the message.
 | The unhandled exception log includes the exception message | Kept for debugging; never put personal data or secrets in exception messages |
 
 ## API specification
+
+## Degradation matrix (Week 14)
+
+| Dependency | Required for core order placement? | Failure behavior | User-visible result |
+|---|---:|---|---|
+| Mail server / email provider | No | File-backed email sender writes to `outbox` locally; provider/network failure is isolated by the notification worker | Order succeeds; notification may appear in dead letters or outbox |
+| AI provider | No | `DisabledAiClient` or hosted-client failure produces the `Fallback`/`Other` complaint classification | Order and complaint remain usable; classification is visibly fallback |
+| File storage | No | Local storage handles uploads; storage exceptions are handled only by photo/upload operations | Ordering succeeds; photo operations report a storage error |
+| In-memory order/menu database | Yes | Startup/runtime hard dependency for the process | Readiness and order/menu operations are not reliable if unavailable |
+| JWT configuration | Yes | Startup options validation refuses to start for missing or invalid required keys | Application is unavailable until configuration is corrected |
+| SignalR status hub | No | Live status send failure is logged and notification processing continues | REST order status still works |
+| SMS outbox | No | File-backed SMS failure/dead-letter behavior is isolated | Order succeeds; SMS delivery is visibly degraded |
+
+The mail, AI, file and SMS dependencies must not block placing an order.
+
+## Health endpoints
+
+- `GET /api/v1/health` and `GET /api/v1/health/live`: liveness aliases. They answer whether the process is running.
+- `GET /api/v1/health/ready`: readiness. It reports application readiness but does not probe mail, AI, file, SMS or other optional dependencies.
+
+Use liveness for process restart decisions and readiness for traffic routing.
+
+## Fresh-clone setup
+
+From a clean repository clone:
+
+```powershell
+cd <repo>\AddisEats.Api
+dotnet restore
+dotnet build
+dotnet test ..\AddisEats.Api.Tests
+dotnet run --launch-profile http
+```
+
+Then run the Newman suite from a second terminal using the README commands above. The app
+uses development configuration and the local in-memory store; no external database is required.
+
+## Known limitations
+
+- The database is process-local and not durable. Restarting the app resets restaurants, menu changes and orders.
+- Email and SMS are file-backed development implementations, not production providers.
+- The AI provider is opt-in and disabled by default.
+- File storage is local filesystem storage, not durable object storage.
+- The bounded background queue is process-local and not durable across crashes.
+- The checked-in signing key is development-only. Production must supply a long secret through a secret store.
+- `/lab/*` routes are exercises and are not part of the stable public API.
+- Courier assignment is implemented, but no general production courier dispatch workflow exists.
 
 With the API running, from `AddisEats.Api`:
 

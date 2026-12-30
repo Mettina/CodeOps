@@ -30,6 +30,11 @@ using System.Net.Http.Headers;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseDefaultServiceProvider((_, options) =>
+{
+    options.ValidateScopes = true;
+    options.ValidateOnBuild = true;
+});
 builder.Services.Configure<HostOptions>(options =>
     options.ShutdownTimeout = TimeSpan.FromSeconds(30));
 
@@ -40,7 +45,12 @@ builder.WebHost.ConfigureKestrel(options =>
 });
 
 // MINI-PROJECT: menu API
-builder.Services.Configure<MenuOptions>(builder.Configuration.GetSection(MenuOptions.SectionName));
+builder.Services
+    .AddOptions<MenuOptions>()
+    .Bind(builder.Configuration.GetSection(MenuOptions.SectionName))
+    .Validate(options => options.DefaultPageSize is >= 1 and <= 100,
+        "Menu:DefaultPageSize must be between 1 and 100.")
+    .ValidateOnStart();
 builder.Services.AddSingleton<MenuStore>();
 builder.Services.AddScoped<IMenuService, MenuService>();
 // EXERCISE 1
@@ -145,7 +155,7 @@ builder.Services.AddSwaggerGen(o =>
 // builder.Services.AddSingleton<IClock, RealClock>();
 
 // EXERCISE 4: leave exactly ONE of these three active
-builder.Services.AddTransient<IClock, CapturedClock>();
+builder.Services.AddSingleton<IClock, RealClock>();
 // builder.Services.AddScoped<IClock, CapturedClock>();
 // builder.Services.AddSingleton<IClock, CapturedClock>();
 builder.Services.AddScoped<LifetimeProbe>();
@@ -155,7 +165,14 @@ builder.Services.AddScoped<IPaymentProvider, TeleBirrProvider>();
 // builder.Services.AddScoped<IPaymentProvider, CbeBirrProvider>();
 
 // EXERCISE 6
-builder.Services.Configure<DeliveryOptions>(builder.Configuration.GetSection(DeliveryOptions.SectionName));
+builder.Services
+    .AddOptions<DeliveryOptions>()
+    .Bind(builder.Configuration.GetSection(DeliveryOptions.SectionName))
+    .Validate(options => options.FreeAboveEtb >= 0,
+        "Delivery:FreeAboveEtb must be zero or greater.")
+    .Validate(options => options.DefaultFeeEtb >= 0,
+        "Delivery:DefaultFeeEtb must be zero or greater.")
+    .ValidateOnStart();
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -198,7 +215,22 @@ builder.Services.AddRateLimiter(options =>
 // EXERCISE 7
 builder.Services.AddScoped<IReceiptFormatter, ReceiptFormatter>();
 
-builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
+builder.Services
+    .AddOptions<JwtOptions>()
+    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+    .Validate(options => !string.IsNullOrWhiteSpace(options.Issuer),
+        "Jwt:Issuer is required.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.Audience),
+        "Jwt:Audience is required.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.SigningKey),
+        "Jwt:SigningKey is required.")
+    .Validate(options => options.SigningKey.Length >= 32,
+        "Jwt:SigningKey must be at least 32 characters.")
+    .Validate(options => options.AccessTokenMinutes > 0,
+        "Jwt:AccessTokenMinutes must be greater than zero.")
+    .Validate(options => options.RefreshTokenDays > 0,
+        "Jwt:RefreshTokenDays must be greater than zero.")
+    .ValidateOnStart();
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException("Jwt configuration is required.");
 
@@ -269,7 +301,17 @@ builder.Services.AddSingleton<OrderStore>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<OrderStatusHubNotifier>();
-builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
+builder.Services
+    .AddOptions<AiOptions>()
+    .Bind(builder.Configuration.GetSection(AiOptions.SectionName))
+    .Validate(options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
+        "Ai:BaseUrl must be an absolute HTTP or HTTPS URL.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.Model),
+        "Ai:Model is required.")
+    .Validate(options => !options.Enabled || !string.IsNullOrWhiteSpace(options.ApiKey),
+        "Ai:ApiKey is required when Ai:Enabled is true.")
+    .ValidateOnStart();
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<HostedAiClient>((services, client) =>
 {
@@ -328,8 +370,6 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
 }
-app.UseCors("frontend");
-
 // /admin is its own branch: it never reaches routing or the controllers.
 app.Map("/admin", admin =>
 {
@@ -339,6 +379,7 @@ app.Map("/admin", admin =>
 
 app.UseRouting();
 app.UseAuthentication();                            // authenticate before user-partitioned rate limits
+app.UseCors("frontend");                            // CORS runs after authentication metadata is available
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();

@@ -19,13 +19,25 @@ public class HealthController : ControllerBase
         _environment = environment;
     }
 
-    /// <summary>Checks that the API is running.</summary>
+    /// <summary>Checks that the API process is running.</summary>
     [HttpGet]
+    [HttpGet("live")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public IActionResult Get()
         => Ok(new
         {
+            utcNow = _clock.UtcNow,
+            environment = _environment.EnvironmentName
+        });
+
+    /// <summary>Checks that the API is ready to serve traffic.</summary>
+    [HttpGet("ready")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IActionResult Ready()
+        => Ok(new
+        {
+            status = "ready",
             utcNow = _clock.UtcNow,
             environment = _environment.EnvironmentName
         });
