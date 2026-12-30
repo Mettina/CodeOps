@@ -3,3 +3,5 @@ node_modules/
 dist/
 .env
 .log
+.vercel
+/module4/AddisEats.Api.Uploads/

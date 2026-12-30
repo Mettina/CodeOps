@@ -1,12 +1,18 @@
 import Link from 'next/link';
 
-const dishes = [
+const dishData = [
   { slug: 'margherita', name: 'Margherita Pizza' },
   { slug: 'carbonara', name: 'Spaghetti Carbonara' },
   { slug: 'caesar', name: 'Caesar Salad' },
 ];
 
-export default function MenuPage() {
+async function getDishes() {
+  return dishData;
+}
+
+export default async function MenuPage() {
+  const dishes = await getDishes();
+
   return (
     <>
       <h2>Menu</h2>
