@@ -608,3 +608,4 @@ curl.exe http://localhost:5190/swagger/v1/swagger.json -o docs/openapi.json
 Use the `http` launch profile (`dotnet run --launch-profile http`) so the request is not redirected to HTTPS.
 
 [API data contract](../docs/api-standard.md)
+[Schema design](../docs/schema-design.md)
